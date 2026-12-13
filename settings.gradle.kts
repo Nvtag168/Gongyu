@@ -20,4 +20,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "study"
-include(":app")
+include(":shared")
+include(":composeApp")
