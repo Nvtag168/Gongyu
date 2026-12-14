@@ -5,11 +5,18 @@ package com.ren.gongyu.ui
  * 这里的 CURRENT_VERSION、RELEASES 顶部新条目（人话）。
  */
 object Changelog {
-    const val CURRENT_VERSION = "v2.1.0.1"
+    const val CURRENT_VERSION = "v2.1.0.2"
 
     data class Release(val version: String, val date: String, val notes: List<String>)
 
     val RELEASES: List<Release> = listOf(
+        Release(
+            version = "v2.1.0.2",
+            date = "2026-12-14",
+            notes = listOf(
+                "图标换成和白驹同系列的定稿图标。"
+            )
+        ),
         Release(
             version = "v2.1.0.1",
             date = "2026-12-14",
