@@ -1,50 +1,83 @@
 package com.ren.gongyu.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ren.gongyu.data.AppContainer
 import com.ren.gongyu.data.SettingsData
 import com.ren.gongyu.domain.DateWeeks
 import com.ren.gongyu.ui.ArenTokens
-import com.ren.gongyu.ui.components.Panel
+import com.ren.gongyu.ui.Changelog
+import com.ren.gongyu.ui.WeReadGateway
+import com.ren.gongyu.ui.components.AppCard
+import com.ren.gongyu.ui.components.Hairline
+import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.PrimaryButton
-import com.ren.gongyu.ui.components.SimpleTopBar
 import com.ren.gongyu.ui.components.WeekdayChips
+import com.ren.gongyu.ui.rememberCopyText
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
+/**
+ * 设置抽屉（我的页齿轮）：功能 / 学期 / 数据 / 更新日志。
+ * 更新日志最新版展开，旧版整块折叠成一行，点开全展开，无嵌套折叠；底部留净空。
+ */
 @Composable
 fun SettingsScreen(
     container: AppContainer,
+    focusChangelog: Boolean = false,
     onBack: () -> Unit,
-    onOpenImport: () -> Unit
+    onOpenImport: () -> Unit,
+    onReadingKeyChanged: () -> Unit = {}
 ) {
     val semester by container.scheduleRepository.activeSemester.collectAsState(initial = null)
     val settings by container.settingsRepository.settings.collectAsState(initial = SettingsData())
     val scope = rememberCoroutineScope()
+    val copyText = rememberCopyText()
+    val scrollState = rememberScrollState()
 
     val sem = semester
     var name by remember(sem?.id) { mutableStateOf(sem?.name ?: "") }
@@ -53,6 +86,17 @@ fun SettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var keyText by remember { mutableStateOf(WeReadGateway.getKey()) }
+    var keyMessage by remember { mutableStateOf<String?>(null) }
+    var confirmClearSeed by remember { mutableStateOf(false) }
+    var oldLogExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focusChangelog) {
+        if (focusChangelog) {
+            // 滚到底部露出更新日志区。
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
 
     val parsed = DateWeeks.parseIsoDate(startText)
     val aligned = parsed?.let { DateWeeks.alignToMonday(it) }
@@ -62,145 +106,415 @@ fun SettingsScreen(
         DateWeeks.weekOf(today, LocalDate.parse(s.startMonday), s.totalWeeks)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        SimpleTopBar(title = "设置", onBack = onBack)
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(Modifier.height(4.dp))
-            Panel(title = "学期") {
-                if (sem == null) {
-                    Text(
-                        "还没有学期数据，请重新完成引导。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(horizontal = ArenTokens.PageMargin)
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(20.dp))
+        PageHeader(title = "设置") {
+            Box(
+                Modifier
+                    .height(42.dp)
+                    .padding(0.dp)
+                    .shadow(
+                        elevation = ArenTokens.ShadowElevation,
+                        shape = CircleShape,
+                        ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.ShadowAlpha),
+                        spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.ShadowAlpha)
                     )
-                } else {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("学期名称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = startText,
-                        onValueChange = { startText = it },
-                        label = { Text("开始日期 YYYY-MM-DD") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (parsed != null && aligned != null && parsed != aligned) {
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("×", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        DrawerSectionTitle("功能")
+        AppCard {
+            Text("微信读书 Key", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "读书页用，只存本机，不进仓库。Key 在微信读书 App「我 → 设置 → 微信读书 Skill」里复制。",
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+            )
+            OutlinedTextField(
+                value = keyText,
+                onValueChange = { keyText = it },
+                label = { Text("wrk- 开头的 Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(14.dp),
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(text = "保存 Key") {
+                WeReadGateway.setKey(keyText)
+                keyMessage = if (keyText.isBlank()) "已清除 Key" else "已保存，去读书页看看"
+                onReadingKeyChanged()
+            }
+            keyMessage?.let {
+                Text(
+                    it,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            Spacer(Modifier.height(14.dp))
+            Text("读书每日目标", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(15, 30, 45, 60).forEach { minutes ->
+                    val selected = settings.readDailyGoalMinutes == minutes
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (selected) ArenTokens.Accent
+                                else ArenTokens.SurfaceMutedLight
+                            )
+                            .clickable {
+                                scope.launch {
+                                    container.settingsRepository.update {
+                                        it.copy(readDailyGoalMinutes = minutes)
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
                         Text(
-                            "保存后自动对齐到 ${aligned.monthNumber} 月 ${aligned.dayOfMonth} 日周一",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp)
+                            "$minutes 分钟",
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) {
+                                androidx.compose.ui.graphics.Color.White
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = weeksText,
-                        onValueChange = { weeksText = it.filter { ch -> ch.isDigit() }.take(2) },
-                        label = { Text("总周数（1–60）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            Spacer(Modifier.height(14.dp))
+            Text("休息日（完成待办经验 ×2）", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            WeekdayChips(
+                selected = settings.restDays.toSet(),
+                modifier = Modifier.fillMaxWidth()
+            ) { day ->
+                val checked = day in settings.restDays
+                val next = if (checked) settings.restDays - day else settings.restDays + day
+                scope.launch {
+                    container.settingsRepository.update { it.copy(restDays = next.sorted()) }
+                }
+            }
+        }
+
+        DrawerSectionTitle("学期")
+        AppCard {
+            if (sem == null) {
+                Text(
+                    "还没有学期数据，请重新完成引导。",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                SettingsField(name, { name = it }, "学期名称")
+                Spacer(Modifier.height(12.dp))
+                SettingsField(startText, { startText = it }, "开始日期 YYYY-MM-DD")
+                if (parsed != null && aligned != null && parsed != aligned) {
                     Text(
-                        if (currentWeek != null) "今天在第 $currentWeek 周" else "今天不在学期范围内",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
+                        "保存后自动对齐到 ${aligned.monthNumber} 月 ${aligned.dayOfMonth} 日周一",
+                        fontSize = 13.sp,
+                        color = ArenTokens.Accent,
+                        modifier = Modifier.padding(top = 6.dp)
                     )
-                    Spacer(Modifier.height(12.dp))
-                    PrimaryButton(
-                        text = if (saving) "保存中…" else "保存学期",
-                        enabled = !saving
-                    ) {
-                        val date = DateWeeks.parseIsoDate(startText)
-                        val weeks = weeksText.toIntOrNull()
-                        when {
-                            date == null -> error = "日期格式应为 YYYY-MM-DD"
-                            weeks == null || weeks !in 1..60 -> error = "总周数需在 1–60 之间"
-                            else -> {
-                                error = null
-                                saving = true
-                                scope.launch {
-                                    try {
-                                        container.scheduleRepository.updateSemester(
-                                            id = sem.id,
-                                            name = name,
-                                            startMonday = DateWeeks.alignToMonday(date),
-                                            totalWeeks = weeks
-                                        )
-                                        message = "已保存。周视图会按新的学期范围重新换算。"
-                                    } catch (e: Exception) {
-                                        error = "保存失败：${e.message ?: "未知错误"}"
-                                    } finally {
-                                        saving = false
-                                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                SettingsField(
+                    weeksText,
+                    { weeksText = it.filter { ch -> ch.isDigit() }.take(2) },
+                    "总周数（1–60）"
+                )
+                Text(
+                    if (currentWeek != null) "今天在第 $currentWeek 周" else "今天不在学期范围内",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(
+                    text = if (saving) "保存中…" else "保存学期",
+                    enabled = !saving
+                ) {
+                    val date = DateWeeks.parseIsoDate(startText)
+                    val weeks = weeksText.toIntOrNull()
+                    when {
+                        date == null -> error = "日期格式应为 YYYY-MM-DD"
+                        weeks == null || weeks !in 1..60 -> error = "总周数需在 1–60 之间"
+                        else -> {
+                            error = null
+                            saving = true
+                            scope.launch {
+                                try {
+                                    container.scheduleRepository.updateSemester(
+                                        id = sem.id,
+                                        name = name,
+                                        startMonday = DateWeeks.alignToMonday(date),
+                                        totalWeeks = weeks
+                                    )
+                                    message = "已保存。周视图会按新的学期范围重新换算。"
+                                } catch (e: Exception) {
+                                    error = "保存失败：${e.message ?: "未知错误"}"
+                                } finally {
+                                    saving = false
                                 }
                             }
                         }
                     }
-                    message?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                    error?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
+                }
+                message?.let {
+                    Text(
+                        it,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                error?.let {
+                    Text(
+                        it,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             }
+        }
 
-            Spacer(Modifier.height(ArenTokens.PanelGap))
-            Panel(title = "休息日（完成待办经验 ×2）") {
-                WeekdayChips(
-                    selected = settings.restDays.toSet(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { day ->
-                    val checked = day in settings.restDays
-                    val next = if (checked) settings.restDays - day else settings.restDays + day
-                    scope.launch {
-                        container.settingsRepository.update { it.copy(restDays = next.sorted()) }
-                    }
+        DrawerSectionTitle("数据")
+        AppCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 2.dp)) {
+            SettingLinkRow("导入待办 CSV", null, onOpenImport)
+            Hairline()
+            SettingLinkRow("导出数据（复制到剪贴板）", null) {
+                scope.launch {
+                    val json = exportJson(container)
+                    copyText(json)
+                    message = "已复制到剪贴板"
                 }
             }
+            Hairline()
+            SettingLinkRow("清除示例数据", null) { confirmClearSeed = true }
+        }
+        message?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+            )
+        }
 
-            Spacer(Modifier.height(ArenTokens.PanelGap))
-            Panel(title = "数据") {
-                OutlinedButton(
-                    onClick = onOpenImport,
-                    shape = RoundedCornerShape(ArenTokens.ItemRadius)
-                ) {
-                    Text("导入待办 CSV")
-                }
-            }
-
-            Spacer(Modifier.height(ArenTokens.PanelGap))
-            Panel(title = "关于") {
-                Text("攻玉 v2.0.0.0", style = MaterialTheme.typography.bodyLarge)
+        DrawerSectionTitle("更新日志")
+        AppCard {
+            val latest = Changelog.RELEASES.first()
+            Text(
+                "${latest.version} · ${latest.date}",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black
+            )
+            latest.notes.forEach { note ->
                 Text(
-                    "全部数据保存在本机；当前版本不声明网络权限。",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "· $note",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
-            Spacer(Modifier.height(40.dp))
+            val older = Changelog.RELEASES.drop(1)
+            if (older.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Hairline()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { oldLogExpanded = !oldLogExpanded }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (oldLogExpanded) "收起旧版本" else "旧版本（${older.size} 个）",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (oldLogExpanded) "▴" else "▾",
+                        fontSize = 13.sp,
+                        color = ArenTokens.TextFaint
+                    )
+                }
+                if (oldLogExpanded) {
+                    older.forEach { release ->
+                        Text(
+                            "${release.version} · ${release.date}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                        release.notes.forEach { note ->
+                            Text(
+                                "· $note",
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "攻玉 ${Changelog.CURRENT_VERSION} · 数据保存在本机，微信读书只读拉取",
+            fontSize = 12.sp,
+            color = ArenTokens.TextFaint,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        // 抽屉底部净空，避免最后一行贴边。
+        Spacer(Modifier.height(110.dp))
     }
+
+    if (confirmClearSeed) {
+        AlertDialog(
+            onDismissRequest = { confirmClearSeed = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("清除示例数据", fontWeight = FontWeight.Black) },
+            text = { Text("只删示例待办（seed- 开头），你自己的数据不动。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearSeed = false
+                    scope.launch {
+                        val removed = container.todoRepository.clearSeedTodos()
+                        message = if (removed > 0) "已清除 $removed 条示例待办" else "没有示例数据"
+                    }
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearSeed = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DrawerSectionTitle(text: String) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Black,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun SettingLinkRow(label: String, trailing: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 15.sp)
+        Spacer(Modifier.weight(1f))
+        if (trailing != null) {
+            Text(trailing, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(" ›", fontSize = 16.sp, color = ArenTokens.TextFaint)
+    }
+}
+
+@Composable
+private fun SettingsField(value: String, onValueChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = fieldColors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = ArenTokens.ItemBgLight,
+    unfocusedContainerColor = ArenTokens.ItemBgLight,
+    focusedBorderColor = ArenTokens.Accent,
+    unfocusedBorderColor = ArenTokens.DividerLight
+)
+
+/** 导出：待办 + 计划块 + 学期 JSON，不含微信读书 Key。 */
+private suspend fun exportJson(container: AppContainer): String {
+    val todos = container.todoRepository.todos.first()
+    val semester = container.scheduleRepository.activeSemester.first()
+    val blocks = semester?.let {
+        container.scheduleRepository.observePlanBlocks(it.id).first()
+    } ?: emptyList()
+    val root = buildJsonObject {
+        put("app", JsonPrimitive("攻玉"))
+        put("version", JsonPrimitive(Changelog.CURRENT_VERSION))
+        semester?.let { sem ->
+            put("semester", buildJsonObject {
+                put("name", JsonPrimitive(sem.name))
+                put("startMonday", JsonPrimitive(sem.startMonday))
+                put("totalWeeks", JsonPrimitive(sem.totalWeeks))
+            })
+        }
+        put("todos", JsonArray(todos.map { todo ->
+            buildJsonObject {
+                put("id", JsonPrimitive(todo.id))
+                put("title", JsonPrimitive(todo.title))
+                todo.note?.let { put("note", JsonPrimitive(it)) }
+                todo.dueDate?.let { put("dueDate", JsonPrimitive(it)) }
+                todo.dueMinute?.let { put("dueMinute", JsonPrimitive(it)) }
+                put("priority", JsonPrimitive(todo.priority))
+                put("estimatedMinutes", JsonPrimitive(todo.estimatedMinutes))
+                put("status", JsonPrimitive(todo.status))
+            }
+        }))
+        put("planBlocks", JsonArray(blocks.map { block ->
+            buildJsonObject {
+                put("title", JsonPrimitive(block.title))
+                put("weekday", JsonPrimitive(block.weekday))
+                put("startMinute", JsonPrimitive(block.startMinute))
+                put("endMinute", JsonPrimitive(block.endMinute))
+                put("weekMask", JsonPrimitive(block.weekMask))
+                block.category?.let { put("category", JsonPrimitive(it)) }
+                block.note?.let { put("note", JsonPrimitive(it)) }
+            }
+        }))
+    }
+    return root.toString()
 }

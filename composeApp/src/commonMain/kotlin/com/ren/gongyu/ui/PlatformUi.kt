@@ -15,3 +15,7 @@ expect fun rememberCsvFilePicker(onPicked: (PickedCsvFile?, String?) -> Unit): (
 /** Android 系统返回键。 */
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+/** 复制文本到剪贴板（导出数据用）。 */
+@Composable
+expect fun rememberCopyText(): (String) -> Unit

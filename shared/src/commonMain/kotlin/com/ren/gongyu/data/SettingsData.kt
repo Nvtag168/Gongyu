@@ -25,5 +25,7 @@ data class SettingsData(
     val lastBackupAt: Long? = null,
     val lastImportAt: Long? = null,
     /** 1.1.x：旧待办计划时段的一次性回填标记。 */
-    val plannedTimeBackfillDone: Boolean = false
+    val plannedTimeBackfillDone: Boolean = false,
+    /** 读书页每日目标分钟（打卡格判定）。 */
+    val readDailyGoalMinutes: Int = 30
 )

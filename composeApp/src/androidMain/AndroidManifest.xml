@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- M1 完全离线：不声明 INTERNET 权限（开发指令 1.1 / 2.2） -->
+    <!-- 读书页拉微信读书统计需要网络；其余数据都在本机。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

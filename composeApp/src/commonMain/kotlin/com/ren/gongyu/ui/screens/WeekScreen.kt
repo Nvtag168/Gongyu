@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -47,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -60,22 +58,21 @@ import androidx.compose.ui.unit.sp
 import com.ren.gongyu.data.AppContainer
 import com.ren.gongyu.data.db.SemesterEntity
 import com.ren.gongyu.domain.DateWeeks
+import com.ren.gongyu.domain.OverviewStats
 import com.ren.gongyu.domain.PlanCategory
 import com.ren.gongyu.domain.WeekBlockKind
+import com.ren.gongyu.domain.WeekLayoutRules
 import com.ren.gongyu.domain.WeekPlan
 import com.ren.gongyu.domain.WeekPlanItem
 import com.ren.gongyu.domain.WeekTimedBlock
 import com.ren.gongyu.domain.WeekTimeline
-import com.ren.gongyu.domain.WeekLayoutRules
-import com.ren.gongyu.domain.VisualSpec
 import com.ren.gongyu.import.WeekExpression
 import com.ren.gongyu.ui.ArenTokens
-import com.ren.gongyu.ui.components.ChevronIconButton
+import com.ren.gongyu.ui.components.AppCard
 import com.ren.gongyu.ui.components.EmptyHint
-import com.ren.gongyu.ui.components.GearIconButton
-import com.ren.gongyu.ui.components.Panel
-import com.ren.gongyu.ui.components.PlusIconButton
-import com.ren.gongyu.ui.components.PrimaryButton
+import com.ren.gongyu.ui.components.PageHeader
+import com.ren.gongyu.ui.components.PlusFab
+import com.ren.gongyu.ui.components.ThinProgress
 import com.ren.gongyu.ui.components.WeekdayChips
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,32 +80,30 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.plus
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 
 private val HourHeight: Dp = 56.dp
-private val HourLabelWidth: Dp = 40.dp
+private val HourLabelWidth: Dp = 44.dp
 
+/**
+ * 周视图（第一页重点）：顶部本周完成数字卡，日期条 + 单日时间轴包一张白大卡。
+ * 只显示选中那一天，左右滑换天；计划块浅色底 + 左色条，标题大字看得清。
+ */
 @Composable
 fun WeekScreen(
     container: AppContainer,
-    onOpenSettings: () -> Unit,
-    onOpenToday: (todoId: String?) -> Unit
+    onOpenTodo: () -> Unit
 ) {
     val repo = container.scheduleRepository
     val semester by repo.activeSemester.collectAsState(initial = null)
     val sem = semester
     if (sem == null) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("周视图", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                GearIconButton(onClick = onOpenSettings)
-            }
+        Column(Modifier.fillMaxSize().padding(horizontal = ArenTokens.PageMargin)) {
+            Spacer(Modifier.height(20.dp))
+            PageHeader(title = "周视图")
             EmptyHint("还没有学期，请重新完成引导")
         }
         return
@@ -138,14 +133,10 @@ fun WeekScreen(
     }
     val week = selectedWeek
     val monday = DateWeeks.weekRange(startMonday, week).first
+    val sunday = monday.plusDays(6)
 
     val items = remember(blocks, oneOffs, startMonday, week) {
         WeekPlan.expand(blocks, oneOffs, startMonday, week)
-    }
-    val untimedByDay = remember(todos, monday) {
-        (1..7).associateWith { day ->
-            WeekTimeline.untimedTodoCountForDate(todos, monday.plusDays(day - 1))
-        }
     }
     val arrangedDays = remember(items, todos, monday) {
         (1..7).filter { day ->
@@ -169,179 +160,209 @@ fun WeekScreen(
     var selectedItem by remember { mutableStateOf<WeekPlanItem?>(null) }
     var showAdd by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
+    // 本周完成：分母为本周到期待办与本周完成取大，避免完成历史待办时 X > Y。
+    val weekDone = (0..6).sumOf { offset ->
+        OverviewStats.completedOn(todos, monday.plusDays(offset))
+    }
+    val weekDue = todos.count { todo ->
+        val due = todo.dueDate?.let { DateWeeks.parseIsoDate(it) }
+        due != null && due in monday..sunday
+    }
+    val weekTotal = maxOf(weekDue, weekDone)
+    val weekPercent = if (weekTotal > 0) weekDone * 100 / weekTotal else 0
+
+    val rangeText = if (monday.monthNumber == sunday.monthNumber) {
+        "${monday.monthNumber}月${monday.dayOfMonth}日—${sunday.dayOfMonth}日"
+    } else {
+        "${monday.monthNumber}月${monday.dayOfMonth}日—${sunday.monthNumber}月${sunday.dayOfMonth}日"
+    }
+    val subtitle = when {
+        currentWeek == null && today < startMonday -> "$rangeText · 学期尚未开始"
+        currentWeek == null -> "$rangeText · 学期已结束"
+        week == currentWeek -> "$rangeText · 今天${DateWeeks.weekdayNames[today.dayOfWeek.isoDayNumber - 1]}"
+        else -> rangeText
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = ArenTokens.PageMargin)
         ) {
-            ChevronIconButton(
-                pointLeft = true,
-                enabled = week > 1,
-                onClick = { selectedWeek-- }
-            )
-            Text(
-                "第 $week 周",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 2.dp)
-            )
-            ChevronIconButton(
-                pointLeft = false,
-                enabled = week < sem.totalWeeks,
-                onClick = { selectedWeek++ }
-            )
-            Spacer(Modifier.weight(1f))
-            // 溢出标识放在周标题附近，不再浮在时间轴上遮住事件。
-            if (hiddenBlocks > 0) {
-                Box(
+            Spacer(Modifier.height(20.dp))
+            PageHeader(title = "周视图", subtitle = subtitle) {
+                // 周切换白胶囊
+                Row(
                     Modifier
-                        .clip(RoundedCornerShape(ArenTokens.PillRadius))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .shadow(
+                            elevation = ArenTokens.ShadowElevation,
+                            shape = RoundedCornerShape(50),
+                            ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.ShadowAlpha),
+                            spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.ShadowAlpha)
+                        )
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WeekSwitchButton("‹", week > 1) { selectedWeek-- }
+                    Text(
+                        "第 $week 周",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                    WeekSwitchButton("›", week < sem.totalWeeks) { selectedWeek++ }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // 本周完成数字卡
+            AppCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+                Text(
+                    "本周完成",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    Modifier.padding(top = 6.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     Text(
-                        "＋$hiddenBlocks",
-                        fontSize = ArenTokens.FontBadge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
+                        "$weekDone",
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Black,
+                        lineHeight = 40.sp
                     )
+                    Text(
+                        " / $weekTotal 件",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "$weekPercent%",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = ArenTokens.Accent,
+                            lineHeight = 28.sp
+                        )
+                        Text(
+                            if (weekTotal - weekDone > 0) "还差 ${weekTotal - weekDone} 件" else "本周已完成",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.height(12.dp))
+                ThinProgress(
+                    fraction = if (weekTotal > 0) weekDone.toFloat() / weekTotal else 0f
+                )
             }
-            PlusIconButton(onClick = { showAdd = true })
-            GearIconButton(onClick = onOpenSettings)
-        }
+            Spacer(Modifier.height(ArenTokens.PanelGap))
 
-        if (currentWeek == null) {
-            Text(
-                if (today < startMonday) "学期尚未开始" else "学期已结束",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
-            )
-        }
-
-        val startHour = 6
-        val endHour = 24
-        val totalHeight = HourHeight * (endHour - startHour)
-
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val compact = WeekLayoutRules.isCompact(maxWidth.value)
-            val contentWidth = maxWidth
-            val vertical = rememberScrollState()
-
-            if (compact) {
-                var dragDx by remember { mutableStateOf(0f) }
-                val swipeThreshold = with(LocalDensity.current) {
-                    WeekLayoutRules.DAY_SWIPE_THRESHOLD_DP.dp.toPx()
-                }
-                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    DateStrip(
-                        monday = monday,
-                        selectedDay = selectedDay,
-                        arrangedDays = arrangedDays,
-                        isCurrentWeek = currentWeek == week,
-                        today = today,
-                        onSelect = { selectedDay = it }
+            // 日期条 + 单日时间轴一张大卡
+            val startHour = 6
+            val endHour = 24
+            val totalHeight = HourHeight * (endHour - startHour)
+            AppCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                DateStrip(
+                    monday = monday,
+                    selectedDay = selectedDay,
+                    arrangedDays = arrangedDays,
+                    isCurrentWeek = currentWeek == week,
+                    today = today,
+                    onSelect = { selectedDay = it }
+                )
+                val date = monday.plusDays(selectedDay - 1)
+                val isToday = currentWeek == week && today == date
+                val dayBlocks = items.filter { it.weekday == selectedDay }
+                    .map { WeekTimeline.planBlock(it) } +
+                    WeekTimeline.todoBlocksForDate(todos, date)
+                val dayDoneCount = dayBlocks.count { it.done }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        "${DateWeeks.weekdayNames[selectedDay - 1]} · ${date.monthNumber}月${date.dayOfMonth}日",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Black
                     )
-                    Spacer(Modifier.height(8.dp))
-                    val date = monday.plusDays(selectedDay - 1)
-                    val isToday = currentWeek == week && today == date
-                    val dayBlocks = items.filter { it.weekday == selectedDay }
-                        .map { WeekTimeline.planBlock(it) } +
-                        WeekTimeline.todoBlocksForDate(todos, date)
-                    // 2.0.0：去掉白色面板，刻度与事件直接落在画布上。
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        buildString {
+                            append("${dayBlocks.size} 件")
+                            if (dayDoneCount > 0) append(" · 已完成 $dayDoneCount 件")
+                            if (hiddenBlocks > 0) append(" · 另有 $hiddenBlocks 件重叠")
+                        },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val contentWidth = maxWidth
+                    val vertical = rememberScrollState()
+                    var dragDx by remember { mutableStateOf(0f) }
+                    val swipeThreshold = with(LocalDensity.current) {
+                        WeekLayoutRules.DAY_SWIPE_THRESHOLD_DP.dp.toPx()
+                    }
                     Row(
                         Modifier
-                            .weight(1f)
+                            .fillMaxSize()
                             .verticalScroll(vertical)
                             .padding(bottom = WeekTimeline.TIMELINE_BOTTOM_PADDING_DP.dp)
                             .draggable(
                                 orientation = Orientation.Horizontal,
                                 state = rememberDraggableState { dragDx += it },
                                 onDragStopped = {
-                                    selectedDay = WeekLayoutRules.shiftDay(selectedDay, dragDx, swipeThreshold)
+                                    selectedDay = WeekLayoutRules.shiftDay(
+                                        selectedDay, dragDx, swipeThreshold
+                                    )
                                     dragDx = 0f
                                 }
                             )
                     ) {
                         HourAxis(startHour = startHour, endHour = endHour, height = totalHeight)
                         DayColumn(
-                            width = contentWidth - 24.dp - HourLabelWidth,
+                            width = contentWidth - HourLabelWidth,
                             startHour = startHour,
                             endHour = endHour,
                             height = totalHeight,
-                            isToday = isToday,
                             blocks = dayBlocks,
                             nowMinute = if (isToday) nowMinute else null,
-                            maxBlockWidth = WeekLayoutRules.MAX_BLOCK_WIDTH_DP.dp,
-                            singleLine = false,
                             onSelectPlan = { selectedItem = it },
-                            onOpenTodo = { todoId -> onOpenToday(todoId) }
+                            onOpenTodo = { onOpenTodo() }
                         )
                     }
                 }
-            } else {
-                val gridSpace = maxWidth - 48.dp - HourLabelWidth
-                // 平板：七天等分并排，块内文字单行省略。
-                val columnWidth = gridSpace / 7
-
-                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                    Row {
-                        Spacer(Modifier.width(HourLabelWidth))
-                        Row {
-                            for (day in 1..7) {
-                                val date = monday.plusDays(day - 1)
-                                val isToday = currentWeek == week && today == date
-                                DayHeader(
-                                    width = columnWidth,
-                                    weekdayName = DateWeeks.weekdayNames[day - 1],
-                                    dateText = DateWeeks.shortDate(date),
-                                    isToday = isToday,
-                                    hasArrangement = day in arrangedDays,
-                                    onClick = { onOpenToday(null) }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .verticalScroll(vertical)
-                            .padding(bottom = WeekTimeline.TIMELINE_BOTTOM_PADDING_DP.dp)
-                    ) {
-                        HourAxis(startHour = startHour, endHour = endHour, height = totalHeight)
-                        Row {
-                            for (day in 1..7) {
-                                val date = monday.plusDays(day - 1)
-                                val isToday = currentWeek == week && today == date
-                                val dayBlocks = items.filter { it.weekday == day }
-                                    .map { WeekTimeline.planBlock(it) } +
-                                    WeekTimeline.todoBlocksForDate(todos, date)
-                                DayColumn(
-                                    width = columnWidth,
-                                    startHour = startHour,
-                                    endHour = endHour,
-                                    height = totalHeight,
-                                    isToday = isToday,
-                                    blocks = dayBlocks,
-                                    nowMinute = if (isToday) nowMinute else null,
-                                    singleLine = true,
-                                    onSelectPlan = { selectedItem = it },
-                                    onOpenTodo = { todoId -> onOpenToday(todoId) }
-                                )
-                            }
-                        }
-                    }
-                }
             }
+            Spacer(Modifier.height(96.dp))
         }
+
+        PlusFab(
+            contentDescription = "新建计划块",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 96.dp)
+        ) { showAdd = true }
     }
 
     selectedItem?.let { item ->
         AlertDialog(
             onDismissRequest = { selectedItem = null },
-            title = { Text(item.title) },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(item.title, fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -387,50 +408,23 @@ fun WeekScreen(
 }
 
 @Composable
-private fun DayHeader(
-    width: Dp,
-    weekdayName: String,
-    dateText: String,
-    isToday: Boolean,
-    hasArrangement: Boolean,
-    onClick: () -> Unit
-) {
-    val color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
+private fun WeekSwitchButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
         Modifier
-            .width(width)
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isToday) {
-                Box(
-                    Modifier
-                        .size(5.dp)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
-                )
-                Spacer(Modifier.width(3.dp))
-            }
-            Text(weekdayName, style = MaterialTheme.typography.bodyMedium, color = color)
-        }
-        Text(dateText, style = MaterialTheme.typography.bodySmall, color = color)
-        Box(
-            Modifier
-                .padding(top = 2.dp)
-                .size(3.dp)
-                .then(
-                    if (hasArrangement) {
-                        Modifier.background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
-                    } else {
-                        Modifier
-                    }
-                )
+        Text(
+            label,
+            fontSize = 19.sp,
+            color = if (enabled) ArenTokens.Accent else ArenTokens.TextFaint
         )
     }
 }
 
-/** 手机日期条：7 个等宽日期，选中项强调色 + 底部小横条，有安排时显示 3dp 圆点。 */
+/** 日期条：今天蓝底白字，选中浅蓝底，有安排的日期下小点。 */
 @Composable
 private fun DateStrip(
     monday: LocalDate,
@@ -440,60 +434,55 @@ private fun DateStrip(
     today: LocalDate,
     onSelect: (Int) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         for (day in 1..7) {
             val date = monday.plusDays(day - 1)
             val selected = day == selectedDay
             val isToday = isCurrentWeek && date == today
-            val textColor = if (selected) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
             Column(
                 Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .then(
-                        if (selected) {
-                            Modifier
-                                .shadow(
-                                    elevation = ArenTokens.DateShadowElevation,
-                                    shape = RoundedCornerShape(12.dp),
-                                    ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.DateShadowAlpha),
-                                    spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.DateShadowAlpha)
-                                )
-                                .background(Color.White)
-                        } else {
-                            Modifier
+                    .width(42.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        when {
+                            isToday -> ArenTokens.Accent
+                            selected -> ArenTokens.AccentSoft
+                            else -> Color.Transparent
                         }
                     )
-                    .clickable { onSelect(day) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .clickable { onSelect(day) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     DateWeeks.weekdayNames[day - 1],
-                    fontSize = ArenTokens.FontBlockTime,
-                    color = textColor
+                    fontSize = 11.sp,
+                    color = when {
+                        isToday -> Color.White.copy(alpha = 0.85f)
+                        selected -> ArenTokens.Accent
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
                 Text(
                     "${date.dayOfMonth}",
-                    fontSize = ArenTokens.FontDate,
-                    fontWeight = if (selected || isToday) FontWeight.SemiBold else FontWeight.Normal,
-                    color = textColor
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = 22.sp,
+                    color = when {
+                        isToday -> Color.White
+                        selected -> ArenTokens.Accent
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
                 )
                 Box(
                     Modifier
-                        .padding(top = 3.dp)
-                        .size(3.dp)
-                        .then(
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(
                             if (day in arrangedDays) {
-                                Modifier.background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
-                            } else {
-                                Modifier
-                            }
+                                if (isToday) Color.White else ArenTokens.TextFaint
+                            } else Color.Transparent
                         )
                 )
             }
@@ -509,14 +498,14 @@ private fun HourAxis(startHour: Int, endHour: Int, height: Dp) {
                 Modifier
                     .fillMaxWidth()
                     .height(HourHeight)
-                    .padding(end = 4.dp),
+                    .padding(end = 10.dp),
                 contentAlignment = Alignment.TopEnd
             ) {
                 Text(
                     "${hour.toString().padStart(2, '0')}:00",
-                    fontSize = ArenTokens.FontBlockTime,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.offset(y = (-8).dp)
+                    fontSize = 11.sp,
+                    color = ArenTokens.TextFaint,
+                    modifier = Modifier.offset(y = (-7).dp)
                 )
             }
         }
@@ -529,24 +518,41 @@ private fun DayColumn(
     startHour: Int,
     endHour: Int,
     height: Dp,
-    isToday: Boolean,
     blocks: List<WeekTimedBlock>,
     nowMinute: Int?,
-    maxBlockWidth: Dp? = null,
-    singleLine: Boolean = false,
     onSelectPlan: (WeekPlanItem) -> Unit,
-    onOpenTodo: (String) -> Unit
+    onOpenTodo: () -> Unit
 ) {
     Box(Modifier.width(width).height(height)) {
+        // 小时细线
+        for (hour in startHour..endHour) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .offset(y = HourHeight * (hour - startHour))
+                    .background(ArenTokens.DividerLight)
+            )
+        }
+        if (blocks.isEmpty()) {
+            Text(
+                "这天没有安排，点右下角 + 新建计划块",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
         val groups = WeekTimeline.arrange(blocks)
         groups.forEach { group ->
             val slots = group.placements.size
-            val rawSlotWidth = if (slots > 1) (width - 2.dp) / slots else width
-            val slotWidth = if (maxBlockWidth != null) minOf(rawSlotWidth, maxBlockWidth) else rawSlotWidth
+            val slotWidth = if (slots > 1) (width - 4.dp) / slots else width
             group.placements.forEach { placement ->
                 val block = placement.block
                 val top = WeekTimeline.topDp(block.startMinute, startHour).dp
-                val blockHeight = WeekTimeline.heightDp(block.startMinute, block.endMinute).dp
+                val blockHeight = maxOf(
+                    WeekTimeline.heightDp(block.startMinute, block.endMinute).dp,
+                    38.dp
+                )
                 val blockModifier = Modifier.offset(
                     x = if (placement.slot == 1) slotWidth + 4.dp else 0.dp,
                     y = top
@@ -559,7 +565,6 @@ private fun DayColumn(
                                 item = plan,
                                 width = slotWidth,
                                 height = blockHeight,
-                                singleLine = singleLine,
                                 modifier = blockModifier,
                                 onClick = { onSelectPlan(plan) }
                             )
@@ -570,65 +575,94 @@ private fun DayColumn(
                         block = block,
                         width = slotWidth,
                         height = blockHeight,
-                        singleLine = singleLine,
                         modifier = blockModifier,
-                        onClick = { block.todoId?.let(onOpenTodo) }
+                        onClick = onOpenTodo
                     )
                 }
+            }
+        }
+        // 当前时间朱砂红线（只在选中今天时）
+        if (nowMinute != null && nowMinute in (startHour * 60)..(endHour * 60)) {
+            val y = WeekTimeline.topDp(nowMinute, startHour).dp
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .offset(y = y)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(ArenTokens.NowLine)
+            )
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .offset(x = (-4).dp, y = y - 3.dp)
+                    .clip(CircleShape)
+                    .background(ArenTokens.NowLine)
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(y = y - 9.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    DateWeeks.formatMinute(nowMinute),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    color = ArenTokens.NowLine
+                )
             }
         }
     }
 }
 
+/** 计划块：浅色底 + 左色条，标题 16 粗，右侧时间。 */
 @Composable
 private fun PlanBlockCard(
     item: WeekPlanItem,
     width: Dp,
     height: Dp,
-    singleLine: Boolean,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    val showTime = height >= 42.dp
-
-    Column(
+    Row(
         modifier
             .width(width)
             .height(height)
-            .padding(1.dp)
-            .shadow(
-                elevation = ArenTokens.BlockShadowElevation,
-                shape = RoundedCornerShape(ArenTokens.BlockRadius),
-                ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.BlockShadowAlpha),
-                spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.BlockShadowAlpha)
-            )
             .clip(RoundedCornerShape(ArenTokens.BlockRadius))
-            .background(MaterialTheme.colorScheme.surface)
+            .background(ArenTokens.planFill(item.category))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(
-            item.title,
-            fontSize = ArenTokens.FontBlockTitle,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 16.sp,
-            maxLines = when {
-                singleLine -> 1
-                showTime -> if (height >= 50.dp) 2 else 1
-                height >= 34.dp -> 2
-                else -> 1
-            },
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(height)
+                .background(ArenTokens.planBar(item.category))
         )
-        if (showTime) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                item.title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                lineHeight = 20.sp,
+                maxLines = if (height >= 56.dp) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                color = ArenTokens.planTitleColor(item.category),
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
             Text(
                 "${DateWeeks.formatMinute(item.startMinute)}–${DateWeeks.formatMinute(item.endMinute)}",
-                fontSize = ArenTokens.FontBlockTime,
-                lineHeight = 14.sp,
+                fontSize = 11.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1
             )
         }
     }
@@ -639,40 +673,49 @@ private fun TodoBlockCard(
     block: WeekTimedBlock,
     width: Dp,
     height: Dp,
-    singleLine: Boolean,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    Column(
+    Row(
         modifier
             .width(width)
             .height(height)
             .alpha(if (block.done) ArenTokens.DoneAlpha else 1f)
-            .padding(1.dp)
-            .shadow(
-                elevation = ArenTokens.BlockShadowElevation,
-                shape = RoundedCornerShape(ArenTokens.BlockRadius),
-                ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.BlockShadowAlpha),
-                spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.BlockShadowAlpha)
-            )
             .clip(RoundedCornerShape(ArenTokens.BlockRadius))
-            .background(MaterialTheme.colorScheme.surface)
+            .background(ArenTokens.AccentSoft)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(
-            block.title,
-            fontSize = ArenTokens.FontBlockTitle,
-            lineHeight = 16.sp,
-            maxLines = when {
-                singleLine -> 1
-                height >= 42.dp -> 2
-                else -> 1
-            },
-            overflow = TextOverflow.Ellipsis,
-            textDecoration = if (block.done) TextDecoration.LineThrough else TextDecoration.None,
-            color = MaterialTheme.colorScheme.onSurface
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(height)
+                .background(ArenTokens.Accent)
         )
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                block.title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                lineHeight = 20.sp,
+                maxLines = if (height >= 56.dp) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (block.done) TextDecoration.LineThrough else TextDecoration.None,
+                color = ArenTokens.AccentDeep,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${DateWeeks.formatMinute(block.startMinute)}–${DateWeeks.formatMinute(block.endMinute)}",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
     }
 }
 

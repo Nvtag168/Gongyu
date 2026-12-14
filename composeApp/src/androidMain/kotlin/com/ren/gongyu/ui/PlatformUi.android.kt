@@ -1,5 +1,7 @@
 package com.ren.gongyu.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -81,4 +83,13 @@ private fun queryDisplayName(context: Context, uri: Uri): String {
             }
         }
     return uri.lastPathSegment ?: "待办清单.csv"
+}
+
+@Composable
+actual fun rememberCopyText(): (String) -> Unit {
+    val context = LocalContext.current
+    return { text ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("攻玉数据", text))
+    }
 }

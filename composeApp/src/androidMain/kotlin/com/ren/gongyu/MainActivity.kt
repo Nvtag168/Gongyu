@@ -14,6 +14,7 @@ import com.ren.gongyu.data.AppContainer
 import com.ren.gongyu.data.SettingsRepository
 import com.ren.gongyu.data.db.createArenDatabase
 import com.ren.gongyu.ui.ArenApp
+import com.ren.gongyu.ui.WeReadContext
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -21,8 +22,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#F2F1EC")))
+        window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#F4F6F8")))
         enableEdgeToEdge()
+        WeReadContext.appContext = applicationContext
 
         val database = createArenDatabase(applicationContext)
         val container = AppContainer(

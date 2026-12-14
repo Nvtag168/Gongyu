@@ -80,6 +80,10 @@ interface TodoDao {
 
     @Update
     suspend fun update(todo: TodoEntity)
+
+    /** 清示例数据：只删 seed- 前缀的待办。 */
+    @Query("DELETE FROM todos WHERE id LIKE 'seed-%'")
+    suspend fun deleteSeed(): Int
 }
 
 @Dao
