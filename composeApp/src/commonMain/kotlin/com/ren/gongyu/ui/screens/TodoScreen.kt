@@ -53,6 +53,7 @@ import com.ren.gongyu.ui.components.GroupHead
 import com.ren.gongyu.ui.components.Hairline
 import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.PlusFab
+import com.ren.gongyu.ui.rememberToday
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -62,7 +63,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
-import kotlinx.datetime.todayIn
 import kotlinx.datetime.toLocalDateTime
 
 /**
@@ -74,7 +74,7 @@ fun TodoScreen(container: AppContainer) {
     val settings by container.settingsRepository.settings.collectAsState(initial = SettingsData())
     val todos by container.todoRepository.todos.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = rememberToday()
     var showAdd by remember { mutableStateOf(false) }
     var xpToast by remember { mutableStateOf<Int?>(null) }
 

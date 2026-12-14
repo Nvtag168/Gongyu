@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,13 +35,11 @@ import com.ren.gongyu.ui.components.Hairline
 import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.ThinProgress
 import com.ren.gongyu.ui.formatReadDuration
-import kotlinx.datetime.Clock
+import com.ren.gongyu.ui.rememberToday
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.todayIn
 
 /**
  * 我的页：格言小字 + Lv 大字 + 经验数字 + 8dp 细蓝进度条，账目卡，设置/日志入口。
@@ -56,7 +53,7 @@ fun MeScreen(
 ) {
     val todos by container.todoRepository.todos.collectAsState(initial = emptyList())
     val totalXp by container.todoRepository.totalXp.collectAsState(initial = 0)
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = rememberToday()
 
     val level = XpRules.level(totalXp)
     val levelStart = XpRules.levelStart(level)

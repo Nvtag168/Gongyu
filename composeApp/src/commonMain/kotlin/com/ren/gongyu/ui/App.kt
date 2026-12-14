@@ -81,6 +81,7 @@ fun ArenApp(container: AppContainer) {
             val scope = rememberCoroutineScope()
 
             // 微信读书状态提到 App 层，读书页与我的页共用。
+            val today = rememberToday()
             var readingState by remember {
                 mutableStateOf<ReadingState>(
                     if (WeReadGateway.getKey().isBlank()) ReadingState.NoKey else ReadingState.Loading
@@ -101,7 +102,8 @@ fun ArenApp(container: AppContainer) {
                     }
                 }
             }
-            LaunchedEffect(settings.onboardingCompleted) {
+            // 完成引导或跨过午夜都重新拉一次，保证读书数据跟当天走。
+            LaunchedEffect(settings.onboardingCompleted, today) {
                 if (settings.onboardingCompleted) refreshReading()
             }
 

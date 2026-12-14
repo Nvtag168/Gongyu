@@ -51,12 +51,10 @@ import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.PrimaryButton
 import com.ren.gongyu.ui.components.WeekdayChips
 import com.ren.gongyu.ui.rememberCopyText
+import com.ren.gongyu.ui.rememberToday
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -100,7 +98,7 @@ fun SettingsScreen(
 
     val parsed = DateWeeks.parseIsoDate(startText)
     val aligned = parsed?.let { DateWeeks.alignToMonday(it) }
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = rememberToday()
     val currentWeek = remember(today, sem?.startMonday, sem?.totalWeeks) {
         val s = sem ?: return@remember null
         DateWeeks.weekOf(today, LocalDate.parse(s.startMonday), s.totalWeeks)

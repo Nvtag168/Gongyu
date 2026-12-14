@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +41,8 @@ import com.ren.gongyu.ui.components.Hairline
 import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.ThinProgress
 import com.ren.gongyu.ui.formatReadDuration
-import kotlinx.datetime.Clock
-import kotlinx.datetime.TimeZone
+import com.ren.gongyu.ui.rememberToday
 import kotlinx.datetime.isoDayNumber
-import kotlinx.datetime.todayIn
 
 /**
  * 读书页：微信读书本周时长、连续天数、每日打卡格、正在读、累计账目。
@@ -59,7 +56,7 @@ fun ReadingScreen(
     onOpenSettings: () -> Unit
 ) {
     val settings by container.settingsRepository.settings.collectAsState(initial = SettingsData())
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = rememberToday()
     val dailyGoal = settings.readDailyGoalMinutes.coerceAtLeast(1)
     val weeklyGoalMinutes = dailyGoal * 7
 

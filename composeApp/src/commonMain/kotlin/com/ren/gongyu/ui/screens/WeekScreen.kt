@@ -74,6 +74,7 @@ import com.ren.gongyu.ui.components.PageHeader
 import com.ren.gongyu.ui.components.PlusFab
 import com.ren.gongyu.ui.components.ThinProgress
 import com.ren.gongyu.ui.components.WeekdayChips
+import com.ren.gongyu.ui.rememberToday
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -83,7 +84,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.todayIn
 
 private val HourHeight: Dp = 56.dp
 private val HourLabelWidth: Dp = 44.dp
@@ -114,7 +114,7 @@ fun WeekScreen(
     val todos by container.todoRepository.todos.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = rememberToday()
     var nowMinute by remember { mutableIntStateOf(nowMinuteOfDay()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -155,6 +155,11 @@ fun WeekScreen(
         mutableIntStateOf(WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber))
     }
     LaunchedEffect(week) {
+        selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber)
+    }
+    // 跨过午夜后，选中周和选中日都拉回今天；跨周时顺带切到新一周。
+    LaunchedEffect(today) {
+        selectedWeek = defaultWeek.coerceIn(1, sem.totalWeeks)
         selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber)
     }
     var selectedItem by remember { mutableStateOf<WeekPlanItem?>(null) }
