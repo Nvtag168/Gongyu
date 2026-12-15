@@ -25,14 +25,28 @@ object WeekLayoutRules {
         return if (slots == 1) capped.coerceAtLeast(minOf(MIN_BLOCK_WIDTH_DP, availableDp)) else capped
     }
 
-    /** 水平滑动切相邻日期：左滑下一天，右滑上一天，夹在 1..7。 */
-    fun shiftDay(day: Int, dxDp: Float, thresholdDp: Float = DAY_SWIPE_THRESHOLD_DP): Int =
-        when {
-            dxDp <= -thresholdDp -> (day + 1).coerceAtMost(7)
-            dxDp >= thresholdDp -> (day - 1).coerceAtLeast(1)
-            else -> day
+    /**
+     * 水平滑动切相邻日期：左滑下一天，右滑上一天。
+     * lastDay 默认 7（显示周末）；隐藏周末时传 5，滑动就停在周五。
+     */
+    fun shiftDay(
+        day: Int,
+        dxDp: Float,
+        thresholdDp: Float = DAY_SWIPE_THRESHOLD_DP,
+        lastDay: Int = 7
+    ): Int {
+        val maxDay = lastDay.coerceIn(1, 7)
+        val current = day.coerceIn(1, maxDay)
+        return when {
+            dxDp <= -thresholdDp -> (current + 1).coerceAtMost(maxDay)
+            dxDp >= thresholdDp -> (current - 1).coerceAtLeast(1)
+            else -> current
         }
+    }
 
-    /** 切周后默认选中与今天相同的星期。 */
-    fun defaultDay(todayIsoDay: Int): Int = todayIsoDay.coerceIn(1, 7)
+    /** 切周后默认选中与今天相同的星期；隐藏周末时周六周日落到周五。 */
+    fun defaultDay(todayIsoDay: Int, showWeekend: Boolean = true): Int {
+        val day = todayIsoDay.coerceIn(1, 7)
+        return if (!showWeekend) day.coerceAtMost(5) else day
+    }
 }

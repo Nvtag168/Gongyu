@@ -216,6 +216,82 @@ fun SettingsScreen(
                     container.settingsRepository.update { it.copy(restDays = next.sorted()) }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            Spacer(Modifier.height(14.dp))
+            SettingOptionRow(
+                title = "读书数据刷新",
+                options = listOf("跨天刷新", "每次打开"),
+                selectedIndex = if (settings.readRefreshOnOpen) 1 else 0,
+                note = "默认只在启动和跨天时拉取；选「每次打开」，切到读书页就重新拉一次。"
+            ) { index ->
+                scope.launch {
+                    container.settingsRepository.update { it.copy(readRefreshOnOpen = index == 1) }
+                }
+            }
+        }
+
+        DrawerSectionTitle("周视图")
+        AppCard {
+            SettingOptionRow(
+                title = "周末显示",
+                options = listOf("显示", "隐藏"),
+                selectedIndex = if (settings.weekViewShowWeekend) 0 else 1,
+                note = "隐藏后日期条只到周五，左右滑也停在周五；计划块本身不会被改动。"
+            ) { index ->
+                scope.launch {
+                    container.settingsRepository.update { it.copy(weekViewShowWeekend = index == 0) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            Spacer(Modifier.height(14.dp))
+            val startHourOptions = listOf(5, 6, 7, 8)
+            SettingOptionRow(
+                title = "时间轴起始",
+                options = startHourOptions.map { "$it 点" },
+                selectedIndex = startHourOptions.indexOf(settings.weekViewStartHour)
+                    .takeIf { it >= 0 } ?: 1,
+                note = "时间轴从几点开始画，默认 6 点；早于这点的安排会贴在顶部。"
+            ) { index ->
+                val hour = startHourOptions[index]
+                scope.launch {
+                    container.settingsRepository.update { it.copy(weekViewStartHour = hour) }
+                }
+            }
+        }
+
+        DrawerSectionTitle("待办与计划")
+        AppCard {
+            val planMinutesOptions = listOf(30, 60, 90, 120)
+            SettingOptionRow(
+                title = "新计划块默认时长",
+                options = planMinutesOptions.map { "$it 分钟" },
+                selectedIndex = planMinutesOptions.indexOf(settings.planBlockDefaultMinutes)
+                    .takeIf { it >= 0 } ?: 3,
+                note = "新建计划块时默认 19:00 开始，结束时间按这里补。"
+            ) { index ->
+                val minutes = planMinutesOptions[index]
+                scope.launch {
+                    container.settingsRepository.update { it.copy(planBlockDefaultMinutes = minutes) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            Spacer(Modifier.height(14.dp))
+            val estimateOptions = listOf(15, 30, 45, 60)
+            SettingOptionRow(
+                title = "导入期待办默认预计",
+                options = estimateOptions.map { "$it 分钟" },
+                selectedIndex = estimateOptions.indexOf(settings.defaultEstimateMinutes)
+                    .takeIf { it >= 0 } ?: 1,
+                note = "CSV 里没写预计分钟时，用这个值补。"
+            ) { index ->
+                val minutes = estimateOptions[index]
+                scope.launch {
+                    container.settingsRepository.update { it.copy(defaultEstimateMinutes = minutes) }
+                }
+            }
         }
 
         DrawerSectionTitle("学期")
@@ -445,6 +521,50 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmClearSeed = false }) { Text("取消") }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingOptionRow(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    note: String? = null,
+    onSelect: (Int) -> Unit
+) {
+    Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    if (note != null) {
+        Text(
+            note,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) ArenTokens.Accent else ArenTokens.SurfaceMutedLight)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) {
+                        androidx.compose.ui.graphics.Color.White
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
     }
 }
 

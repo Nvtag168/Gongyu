@@ -5,11 +5,21 @@ package com.ren.gongyu.ui
  * 这里的 CURRENT_VERSION、RELEASES 顶部新条目（人话）。
  */
 object Changelog {
-    const val CURRENT_VERSION = "v2.3.0.0"
+    const val CURRENT_VERSION = "v2.3.1.0"
 
     data class Release(val version: String, val date: String, val notes: List<String>)
 
     val RELEASES: List<Release> = listOf(
+        Release(
+            version = "v2.3.1.0",
+            date = "2026-12-15",
+            notes = listOf(
+                "设置里新增「周视图」：可以选是否显示周末（隐藏后日期条只到周五），也可以选时间轴从 5 / 6 / 7 / 8 点开始画。默认还是显示周末、6 点开始，和以前一样。",
+                "设置里新增「待办与计划」：新建计划块的默认时长可选 30 / 60 / 90 / 120 分钟（仍然默认 19:00 开始、结束时间自动补）；CSV 导入时没写预计分钟的待办，默认预计也可选 15 / 30 / 45 / 60 分钟。",
+                "读书数据多了刷新时机：默认还是只在启动和跨天时拉取，也可以选「每次打开」，切到读书页就重新拉一次。",
+                "以上开关全部只是把原来写死的行为挪进设置，默认值保持原样，不改的话手感不会变。"
+            )
+        ),
         Release(
             version = "v2.3.0.0",
             date = "2026-12-15",

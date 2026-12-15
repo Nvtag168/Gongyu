@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ren.gongyu.data.AppContainer
+import com.ren.gongyu.data.SettingsData
 import com.ren.gongyu.data.db.PlanBlockEntity
 import com.ren.gongyu.data.db.SemesterEntity
 import com.ren.gongyu.domain.DateWeeks
@@ -114,6 +115,7 @@ fun WeekScreen(
     val blocks by remember(sem.id) { repo.observePlanBlocks(sem.id) }.collectAsState(initial = emptyList())
     val oneOffs by remember(sem.id) { repo.observeOneOffs(sem.id) }.collectAsState(initial = emptyList())
     val todos by container.todoRepository.todos.collectAsState(initial = emptyList())
+    val settings by container.settingsRepository.settings.collectAsState(initial = SettingsData())
     val scope = rememberCoroutineScope()
 
     val today = rememberToday()
@@ -140,29 +142,37 @@ fun WeekScreen(
     val items = remember(blocks, oneOffs, startMonday, week) {
         WeekPlan.expand(blocks, oneOffs, startMonday, week)
     }
-    val arrangedDays = remember(items, todos, monday) {
-        (1..7).filter { day ->
+    // 设置里可以隐藏周末：日期条、滑动和「有安排」小点都只到周五。
+    val lastDay = if (settings.weekViewShowWeekend) 7 else 5
+    val arrangedDays = remember(items, todos, monday, lastDay) {
+        (1..lastDay).filter { day ->
             items.any { it.weekday == day } ||
                 WeekTimeline.todoBlocksForDate(todos, monday.plusDays(day - 1)).isNotEmpty()
         }.toSet()
     }
-    val hiddenBlocks = remember(items, todos, monday) {
-        (1..7).sumOf { day ->
+    val hiddenBlocks = remember(items, todos, monday, lastDay) {
+        (1..lastDay).sumOf { day ->
             val dayBlocks = items.filter { it.weekday == day }.map { WeekTimeline.planBlock(it) } +
                 WeekTimeline.todoBlocksForDate(todos, monday.plusDays(day - 1))
             WeekTimeline.arrange(dayBlocks).sumOf { it.hiddenCount }
         }
     }
     var selectedDay by remember(sem.id) {
-        mutableIntStateOf(WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber))
+        mutableIntStateOf(
+            WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber, settings.weekViewShowWeekend)
+        )
     }
     LaunchedEffect(week) {
-        selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber)
+        selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber, settings.weekViewShowWeekend)
+    }
+    // 关掉周末显示时，如果正停在周六/周日，拉回周五。
+    LaunchedEffect(lastDay) {
+        selectedDay = selectedDay.coerceAtMost(lastDay)
     }
     // 跨过午夜后，选中周和选中日都拉回今天；跨周时顺带切到新一周。
     LaunchedEffect(today) {
         selectedWeek = defaultWeek.coerceIn(1, sem.totalWeeks)
-        selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber)
+        selectedDay = WeekLayoutRules.defaultDay(today.dayOfWeek.isoDayNumber, settings.weekViewShowWeekend)
     }
     var selectedItem by remember { mutableStateOf<WeekPlanItem?>(null) }
     var showAdd by remember { mutableStateOf(false) }
@@ -275,7 +285,7 @@ fun WeekScreen(
             Spacer(Modifier.height(ArenTokens.PanelGap))
 
             // 日期条 + 单日时间轴一张大卡
-            val startHour = 6
+            val startHour = settings.weekViewStartHour.coerceIn(0, 23)
             val endHour = 24
             val totalHeight = HourHeight * (endHour - startHour)
             AppCard(
@@ -288,6 +298,7 @@ fun WeekScreen(
                     arrangedDays = arrangedDays,
                     isCurrentWeek = currentWeek == week,
                     today = today,
+                    lastDay = lastDay,
                     onSelect = { selectedDay = it }
                 )
                 val date = monday.plusDays(selectedDay - 1)
@@ -335,7 +346,7 @@ fun WeekScreen(
                                 state = rememberDraggableState { dragDx += it },
                                 onDragStopped = {
                                     selectedDay = WeekLayoutRules.shiftDay(
-                                        selectedDay, dragDx, swipeThreshold
+                                        selectedDay, dragDx, swipeThreshold, lastDay
                                     )
                                     dragDx = 0f
                                 }
@@ -454,6 +465,7 @@ fun WeekScreen(
             semester = sem,
             initialWeek = week,
             initial = editingTarget,
+            defaultMinutes = settings.planBlockDefaultMinutes,
             onDismiss = {
                 showAdd = false
                 editingBlock = null
@@ -508,7 +520,7 @@ private fun WeekSwitchButton(label: String, enabled: Boolean, onClick: () -> Uni
     }
 }
 
-/** 日期条：今天蓝底白字，选中浅蓝底，有安排的日期下小点。 */
+/** 日期条：今天蓝底白字，选中浅蓝底，有安排的日期下小点；隐藏周末时只画周一到周五。 */
 @Composable
 private fun DateStrip(
     monday: LocalDate,
@@ -516,10 +528,11 @@ private fun DateStrip(
     arrangedDays: Set<Int>,
     isCurrentWeek: Boolean,
     today: LocalDate,
+    lastDay: Int,
     onSelect: (Int) -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        for (day in 1..7) {
+        for (day in 1..lastDay) {
             val date = monday.plusDays(day - 1)
             val selected = day == selectedDay
             val isToday = isCurrentWeek && date == today
@@ -808,6 +821,7 @@ private fun AddPlanBlockDialog(
     semester: SemesterEntity,
     initialWeek: Int,
     initial: PlanBlockEntity? = null,
+    defaultMinutes: Int = 120,
     onDismiss: () -> Unit,
     onSave: (title: String, weekday: Int, start: Int, end: Int, mask: Long, category: String?, note: String?) -> Unit
 ) {
@@ -817,7 +831,11 @@ private fun AddPlanBlockDialog(
         mutableStateOf(initial?.startMinute?.let { DateWeeks.formatMinute(it) } ?: "19:00")
     }
     var endText by remember(initial?.id) {
-        mutableStateOf(initial?.endMinute?.let { DateWeeks.formatMinute(it) } ?: "21:00")
+        val defaultEnd = (19 * 60 + defaultMinutes).coerceAtMost(23 * 60 + 59)
+        mutableStateOf(
+            initial?.endMinute?.let { DateWeeks.formatMinute(it) }
+                ?: DateWeeks.formatMinute(defaultEnd)
+        )
     }
     var weeksText by remember(initial?.id) {
         mutableStateOf(

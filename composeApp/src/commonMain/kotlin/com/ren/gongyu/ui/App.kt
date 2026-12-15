@@ -108,6 +108,10 @@ fun ArenApp(container: AppContainer) {
             LaunchedEffect(settings.onboardingCompleted, today) {
                 if (settings.onboardingCompleted) refreshReading()
             }
+            // 设置里可选「每次打开读书页都刷新」；默认关，保持只在启动/跨天拉取。
+            LaunchedEffect(tab, settings.readRefreshOnOpen) {
+                if (tab == MainTab.Reading && settings.readRefreshOnOpen) refreshReading()
+            }
 
             // 旧数据的一次性计划时段回填：放到后台协程，不阻塞首屏。
             LaunchedEffect(Unit) {

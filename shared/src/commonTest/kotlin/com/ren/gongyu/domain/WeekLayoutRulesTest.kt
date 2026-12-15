@@ -39,4 +39,14 @@ class WeekLayoutRulesTest {
         assertEquals(7, WeekLayoutRules.defaultDay(9))
         assertEquals(1, WeekLayoutRules.defaultDay(0))
     }
+
+    @Test
+    fun hiddenWeekendStopsAtFriday() {
+        assertEquals(5, WeekLayoutRules.shiftDay(5, dxDp = -40f, lastDay = 5), "周五不能再往后")
+        assertEquals(4, WeekLayoutRules.shiftDay(5, dxDp = 40f, lastDay = 5), "隐藏周末仍能往前")
+        assertEquals(5, WeekLayoutRules.shiftDay(7, dxDp = -40f, lastDay = 5), "周末被夹回周五")
+        assertEquals(5, WeekLayoutRules.defaultDay(6, showWeekend = false), "周六落到周五")
+        assertEquals(5, WeekLayoutRules.defaultDay(7, showWeekend = false), "周日落到周五")
+        assertEquals(3, WeekLayoutRules.defaultDay(3, showWeekend = false))
+    }
 }
