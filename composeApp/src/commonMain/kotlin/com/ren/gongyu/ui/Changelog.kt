@@ -5,11 +5,19 @@ package com.ren.gongyu.ui
  * 这里的 CURRENT_VERSION、RELEASES 顶部新条目（人话）。
  */
 object Changelog {
-    const val CURRENT_VERSION = "v2.3.1.0"
+    const val CURRENT_VERSION = "v2.3.1.1"
 
     data class Release(val version: String, val date: String, val notes: List<String>)
 
     val RELEASES: List<Release> = listOf(
+        Release(
+            version = "v2.3.1.1",
+            date = "2026-12-15",
+            notes = listOf(
+                "清理设置数据里四个从来没有接上的字段（主题色、自动建待办、日历同步的两个参数）。它们在界面上本来就没有开关，删掉不影响任何现有功能。",
+                "旧版本存下的设置 JSON 里如果还带着这些字段，读的时候会自动忽略，不用重新设置。"
+            )
+        ),
         Release(
             version = "v2.3.1.0",
             date = "2026-12-15",
