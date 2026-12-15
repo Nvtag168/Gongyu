@@ -52,12 +52,8 @@ import com.ren.gongyu.ui.components.PrimaryButton
 import com.ren.gongyu.ui.components.WeekdayChips
 import com.ren.gongyu.ui.rememberCopyText
 import com.ren.gongyu.ui.rememberToday
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 
 /**
  * 设置抽屉（我的页齿轮）：功能 / 学期 / 数据 / 更新日志。
@@ -69,6 +65,7 @@ fun SettingsScreen(
     focusChangelog: Boolean = false,
     onBack: () -> Unit,
     onOpenImport: () -> Unit,
+    onOpenRestore: () -> Unit = {},
     onReadingKeyChanged: () -> Unit = {}
 ) {
     val semester by container.scheduleRepository.activeSemester.collectAsState(initial = null)
@@ -309,11 +306,13 @@ fun SettingsScreen(
             Hairline()
             SettingLinkRow("导出数据（复制到剪贴板）", null) {
                 scope.launch {
-                    val json = exportJson(container)
+                    val json = container.backupService.export(Changelog.CURRENT_VERSION)
                     copyText(json)
                     message = "已复制到剪贴板"
                 }
             }
+            Hairline()
+            SettingLinkRow("恢复数据（从备份 JSON）", null, onOpenRestore)
             Hairline()
             SettingLinkRow("清除示例数据", null) { confirmClearSeed = true }
         }
@@ -466,53 +465,9 @@ private fun SettingsField(value: String, onValueChange: (String) -> Unit, label:
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = ArenTokens.ItemBgLight,
     unfocusedContainerColor = ArenTokens.ItemBgLight,
     focusedBorderColor = ArenTokens.Accent,
     unfocusedBorderColor = ArenTokens.DividerLight
 )
-
-/** 导出：待办 + 计划块 + 学期 JSON，不含微信读书 Key。 */
-private suspend fun exportJson(container: AppContainer): String {
-    val todos = container.todoRepository.todos.first()
-    val semester = container.scheduleRepository.activeSemester.first()
-    val blocks = semester?.let {
-        container.scheduleRepository.observePlanBlocks(it.id).first()
-    } ?: emptyList()
-    val root = buildJsonObject {
-        put("app", JsonPrimitive("攻玉"))
-        put("version", JsonPrimitive(Changelog.CURRENT_VERSION))
-        semester?.let { sem ->
-            put("semester", buildJsonObject {
-                put("name", JsonPrimitive(sem.name))
-                put("startMonday", JsonPrimitive(sem.startMonday))
-                put("totalWeeks", JsonPrimitive(sem.totalWeeks))
-            })
-        }
-        put("todos", JsonArray(todos.map { todo ->
-            buildJsonObject {
-                put("id", JsonPrimitive(todo.id))
-                put("title", JsonPrimitive(todo.title))
-                todo.note?.let { put("note", JsonPrimitive(it)) }
-                todo.dueDate?.let { put("dueDate", JsonPrimitive(it)) }
-                todo.dueMinute?.let { put("dueMinute", JsonPrimitive(it)) }
-                put("priority", JsonPrimitive(todo.priority))
-                put("estimatedMinutes", JsonPrimitive(todo.estimatedMinutes))
-                put("status", JsonPrimitive(todo.status))
-            }
-        }))
-        put("planBlocks", JsonArray(blocks.map { block ->
-            buildJsonObject {
-                put("title", JsonPrimitive(block.title))
-                put("weekday", JsonPrimitive(block.weekday))
-                put("startMinute", JsonPrimitive(block.startMinute))
-                put("endMinute", JsonPrimitive(block.endMinute))
-                put("weekMask", JsonPrimitive(block.weekMask))
-                block.category?.let { put("category", JsonPrimitive(it)) }
-                block.note?.let { put("note", JsonPrimitive(it)) }
-            }
-        }))
-    }
-    return root.toString()
-}

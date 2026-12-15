@@ -36,8 +36,14 @@ interface PlanBlockDao {
     @Query("SELECT * FROM plan_blocks WHERE semesterId = :semesterId ORDER BY weekday, startMinute")
     suspend fun getBySemester(semesterId: String): List<PlanBlockEntity>
 
+    @Query("SELECT * FROM plan_blocks")
+    suspend fun getAll(): List<PlanBlockEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(block: PlanBlockEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(blocks: List<PlanBlockEntity>)
 
     @Query("DELETE FROM plan_blocks WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -48,8 +54,17 @@ interface OneOffDao {
     @Query("SELECT * FROM one_offs WHERE semesterId = :semesterId ORDER BY date, startMinute")
     fun observeBySemester(semesterId: String): Flow<List<OneOffEntity>>
 
+    @Query("SELECT * FROM one_offs WHERE semesterId = :semesterId ORDER BY date, startMinute")
+    suspend fun getBySemester(semesterId: String): List<OneOffEntity>
+
+    @Query("SELECT * FROM one_offs")
+    suspend fun getAll(): List<OneOffEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(oneOff: OneOffEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(oneOffs: List<OneOffEntity>)
 }
 
 @Dao
@@ -94,6 +109,12 @@ interface XpLogDao {
     @Query("SELECT COALESCE(SUM(delta), 0) FROM xp_logs")
     suspend fun total(): Int
 
+    @Query("SELECT * FROM xp_logs ORDER BY createdAt")
+    suspend fun getAll(): List<XpLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: XpLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(logs: List<XpLogEntity>)
 }

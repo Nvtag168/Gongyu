@@ -57,6 +57,8 @@ actual fun rememberCsvFilePicker(onPicked: (PickedCsvFile?, String?) -> Unit): (
             arrayOf(
                 "text/csv",
                 "text/comma-separated-values",
+                "application/json",
+                "text/json",
                 "text/plain",
                 "application/vnd.ms-excel",
                 "application/octet-stream",

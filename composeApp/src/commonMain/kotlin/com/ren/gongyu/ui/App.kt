@@ -45,6 +45,7 @@ import com.ren.gongyu.ui.screens.ImportScreen
 import com.ren.gongyu.ui.screens.MeScreen
 import com.ren.gongyu.ui.screens.OnboardingScreen
 import com.ren.gongyu.ui.screens.ReadingScreen
+import com.ren.gongyu.ui.screens.RestoreScreen
 import com.ren.gongyu.ui.screens.SettingsScreen
 import com.ren.gongyu.ui.screens.TodoScreen
 import com.ren.gongyu.ui.screens.WeekScreen
@@ -66,6 +67,7 @@ private sealed interface Route {
     data object Main : Route
     data class Settings(val focusChangelog: Boolean) : Route
     data object Import : Route
+    data object Restore : Route
 }
 
 @Composable
@@ -190,10 +192,17 @@ fun ArenApp(container: AppContainer) {
                             focusChangelog = current.focusChangelog,
                             onBack = { route = Route.Main },
                             onOpenImport = { route = Route.Import },
+                            onOpenRestore = { route = Route.Restore },
                             onReadingKeyChanged = { refreshReading() }
                         )
 
                         Route.Import -> ImportScreen(
+                            container = container,
+                            onBack = { route = Route.Main },
+                            onDone = { route = Route.Main }
+                        )
+
+                        Route.Restore -> RestoreScreen(
                             container = container,
                             onBack = { route = Route.Main },
                             onDone = { route = Route.Main }

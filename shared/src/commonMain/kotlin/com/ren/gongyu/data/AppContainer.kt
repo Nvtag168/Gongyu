@@ -1,5 +1,7 @@
 package com.ren.gongyu.data
 
+import com.ren.gongyu.backup.BackupRepository
+import com.ren.gongyu.backup.BackupService
 import com.ren.gongyu.data.db.ArenDatabase
 import com.ren.gongyu.import.TodoImportService
 
@@ -12,4 +14,5 @@ class AppContainer(
     val todoRepository = TodoRepository(database)
     val todoImportService = TodoImportService(database)
     val plannedTimeBackfillService = PlannedTimeBackfillService(database)
+    val backupService = BackupService(BackupRepository(database), settingsRepository)
 }
