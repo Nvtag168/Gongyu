@@ -1,7 +1,9 @@
 package com.ren.gongyu.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,11 +80,21 @@ fun TodoScreen(container: AppContainer) {
     val today = rememberToday()
     var showAdd by remember { mutableStateOf(false) }
     var xpToast by remember { mutableStateOf<Int?>(null) }
+    var editingTodo by remember { mutableStateOf<TodoEntity?>(null) }
+    var deletingTodo by remember { mutableStateOf<TodoEntity?>(null) }
+    var lastDeleted by remember { mutableStateOf<TodoEntity?>(null) }
 
     LaunchedEffect(xpToast) {
         if (xpToast != null) {
             delay(1400)
             xpToast = null
+        }
+    }
+    // 删除后的撤销窗口：5 秒内可点「撤销」把整条待办写回去。
+    LaunchedEffect(lastDeleted) {
+        if (lastDeleted != null) {
+            delay(5000)
+            lastDeleted = null
         }
     }
 
@@ -95,6 +108,7 @@ fun TodoScreen(container: AppContainer) {
     val todayOpen = todayGroup.count { it.status == "OPEN" }
     val weekOpen = weekGroup.count { it.status == "OPEN" }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -125,7 +139,8 @@ fun TodoScreen(container: AppContainer) {
                         )
                     }
                     if (earned > 0) xpToast = earned
-                }
+                },
+                onEdit = { editingTodo = it }
             )
             TodoGroup(
                 title = "这周",
@@ -141,7 +156,8 @@ fun TodoScreen(container: AppContainer) {
                         )
                     }
                     if (earned > 0) xpToast = earned
-                }
+                },
+                onEdit = { editingTodo = it }
             )
             TodoGroup(
                 title = "以后",
@@ -157,10 +173,18 @@ fun TodoScreen(container: AppContainer) {
                         )
                     }
                     if (earned > 0) xpToast = earned
-                }
+                },
+                onEdit = { editingTodo = it }
             )
             Spacer(Modifier.height(8.dp))
         }
+
+        Text(
+            "长按待办可改标题、备注、截止日期，也可以删除",
+            fontSize = 12.sp,
+            color = ArenTokens.TextFaint,
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+        )
 
         if (xpToast != null) {
             Text(
@@ -172,6 +196,48 @@ fun TodoScreen(container: AppContainer) {
             )
         }
         Spacer(Modifier.height(110.dp))
+    }
+
+    // 删除后的撤销条：贴底悬浮，5 秒内有效，样式与底部导航胶囊一致。
+    lastDeleted?.let { deleted ->
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = 100.dp)
+                .fillMaxWidth()
+                .shadow(
+                    elevation = ArenTokens.NavShadowElevation,
+                    shape = RoundedCornerShape(50),
+                    ambientColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.NavShadowAlpha),
+                    spotColor = ArenTokens.ShadowColor.copy(alpha = ArenTokens.NavShadowAlpha)
+                )
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "已删除「${deleted.title}」",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "撤销",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = ArenTokens.Accent,
+                modifier = Modifier
+                    .clickable {
+                        scope.launch { container.todoRepository.restoreTodo(deleted) }
+                        lastDeleted = null
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+    }
     }
 
     if (showAdd) {
@@ -186,6 +252,53 @@ fun TodoScreen(container: AppContainer) {
             }
         )
     }
+
+    editingTodo?.let { todo ->
+        EditTodoDialog(
+            todo = todo,
+            today = today,
+            onDismiss = { editingTodo = null },
+            onDelete = {
+                deletingTodo = todo
+                editingTodo = null
+            },
+            onSave = { title, note, due, dueMinute ->
+                scope.launch {
+                    container.todoRepository.updateTodo(todo.id, title, note, due, dueMinute)
+                }
+                editingTodo = null
+            }
+        )
+    }
+
+    deletingTodo?.let { todo ->
+        AlertDialog(
+            onDismissRequest = { deletingTodo = null },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("删除待办", fontSize = 17.sp, fontWeight = FontWeight.Black) },
+            text = {
+                Text(
+                    "「${todo.title}」会被删掉。已经到手的经验不会扣回，" +
+                        "经验流水里只会解除和它的关联；删错了可以在下面点「撤销」找回。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingTodo = null
+                    scope.launch { container.todoRepository.deleteTodo(todo.id) }
+                    lastDeleted = todo
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingTodo = null }) { Text("取消") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -196,7 +309,8 @@ private fun TodoGroup(
     today: LocalDate,
     settings: SettingsData,
     first: Boolean,
-    onToggle: (TodoEntity, Int) -> Unit
+    onToggle: (TodoEntity, Int) -> Unit,
+    onEdit: (TodoEntity) -> Unit
 ) {
     if (!first) {
         // 组间 8dp 底色带，横贯卡片（负边距抵消卡内边距）。
@@ -220,18 +334,20 @@ private fun TodoGroup(
         } else {
             todos.forEachIndexed { index, todo ->
                 if (index > 0) Hairline(Modifier.padding(start = 36.dp))
-                TodoRow(todo, today, settings, onToggle)
+                TodoRow(todo, today, settings, onToggle, onEdit)
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TodoRow(
     todo: TodoEntity,
     today: LocalDate,
     settings: SettingsData,
-    onToggle: (TodoEntity, Int) -> Unit
+    onToggle: (TodoEntity, Int) -> Unit,
+    onEdit: (TodoEntity) -> Unit
 ) {
     val done = todo.status == "DONE"
     val due = todo.dueDate?.let { DateWeeks.parseIsoDate(it) }
@@ -262,6 +378,7 @@ private fun TodoRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = { onEdit(todo) })
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -380,6 +497,98 @@ private fun AddTodoDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun EditTodoDialog(
+    todo: TodoEntity,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    onSave: (String, String?, LocalDate?, Int?) -> Unit
+) {
+    var title by remember(todo.id) { mutableStateOf(todo.title) }
+    var note by remember(todo.id) { mutableStateOf(todo.note ?: "") }
+    var dueText by remember(todo.id) { mutableStateOf(todo.dueDate ?: "") }
+    var timeText by remember(todo.id) {
+        mutableStateOf(todo.dueMinute?.let { DateWeeks.formatMinute(it) } ?: "")
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val todayIso = DateWeeks.isoDate(today)
+    val tomorrowIso = DateWeeks.isoDate(today.plus(1, DateTimeUnit.DAY))
+    val sundayIso = DateWeeks.isoDate(today.plus(7 - today.dayOfWeek.isoDayNumber, DateTimeUnit.DAY))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("编辑待办", fontSize = 17.sp, fontWeight = FontWeight.Black) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TodoField(title, { title = it }, "标题")
+                TodoField(note, { note = it }, "备注（可空）")
+                Text("改期", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChoiceChip("今天", dueText.trim() == todayIso) { dueText = todayIso }
+                    ChoiceChip("明天", dueText.trim() == tomorrowIso) { dueText = tomorrowIso }
+                    ChoiceChip("本周日", dueText.trim() == sundayIso) { dueText = sundayIso }
+                    ChoiceChip("无日期", dueText.isBlank()) { dueText = "" }
+                }
+                TodoField(dueText, { dueText = it }, "截止日期 YYYY-MM-DD（留空 = 无日期）")
+                TodoField(
+                    timeText,
+                    { timeText = it.filter { c -> c.isDigit() || c == ':' }.take(5) },
+                    "截止时间 HH:mm（可空）"
+                )
+                Text(
+                    "完成状态在卡片左侧圆圈里勾选，这里只改内容和日期。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                error?.let {
+                    Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmedDue = dueText.trim()
+                    val due = if (trimmedDue.isEmpty()) null else DateWeeks.parseIsoDate(trimmedDue)
+                    val minute = when {
+                        trimmedDue.isEmpty() || timeText.isBlank() -> null
+                        else -> DateWeeks.parseMinute(timeText)
+                    }
+                    error = when {
+                        title.isBlank() -> "标题不能为空"
+                        trimmedDue.isNotEmpty() && due == null -> "日期格式应为 YYYY-MM-DD"
+                        trimmedDue.isEmpty() && timeText.isNotBlank() -> "没有截止日期时不用填时间"
+                        trimmedDue.isNotEmpty() && timeText.isNotBlank() && minute == null ->
+                            "时间格式应为 HH:mm"
+                        else -> null
+                    }
+                    if (error == null) {
+                        onSave(title.trim(), note.ifBlank { null }, due, minute)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(50)
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
         }
     )
 }

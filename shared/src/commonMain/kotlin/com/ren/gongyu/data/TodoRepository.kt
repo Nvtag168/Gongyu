@@ -46,8 +46,40 @@ class TodoRepository(private val db: ArenDatabase) {
         )
     }
 
-    /** 清示例数据：只删 seed- 前缀。返回删除条数。 */
-    suspend fun clearSeedTodos(): Int = db.todoDao().deleteSeed()
+    /** 改标题 / 备注 / 截止日期与时刻；完成状态只在卡片上勾选，这里不动。 */
+    suspend fun updateTodo(
+        id: String,
+        title: String,
+        note: String?,
+        dueDate: LocalDate?,
+        dueMinute: Int?
+    ) {
+        val todo = db.todoDao().getById(id) ?: return
+        db.todoDao().update(
+            todo.copy(
+                title = title.trim(),
+                note = note?.trim()?.ifBlank { null },
+                dueDate = dueDate?.toString(),
+                dueMinute = if (dueDate == null) null else dueMinute
+            )
+        )
+    }
+
+    /**
+     * 删除待办。规则：
+     * - 已结算的经验**不扣回**（XpLog 一律保留，总经验不变）；
+     * - 流水里指向这条待办的 todoId 置空，避免留下悬空引用；
+     * - 本周视图只看 todos 表，删了自然不再出现，不会牵连计划块。
+     */
+    suspend fun deleteTodo(id: String) = db.writeTransaction {
+        db.xpLogDao().detachTodo(id)
+        db.todoDao().deleteById(id)
+    }
+
+    /** 撤销删除：原样写回整条待办（经验流水关联不追溯）。 */
+    suspend fun restoreTodo(todo: TodoEntity) {
+        db.todoDao().insert(todo)
+    }
 
     /**
      * 勾选完成 / 取消完成。经验只结算一次；取消完成与再次完成都不再改动 XpLog。

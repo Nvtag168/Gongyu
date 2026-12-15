@@ -86,4 +86,29 @@ class ScheduleRepository(private val db: ArenDatabase) {
     suspend fun deletePlanBlock(id: String) {
         db.planBlockDao().deleteById(id)
     }
+
+    /** 编辑计划块：学期归属与创建时间保持不变，只改内容。 */
+    suspend fun updatePlanBlock(
+        id: String,
+        title: String,
+        weekday: Int,
+        startMinute: Int,
+        endMinute: Int,
+        weekMask: Long,
+        category: String?,
+        note: String?
+    ) {
+        val current = db.planBlockDao().getById(id) ?: return
+        db.planBlockDao().update(
+            current.copy(
+                title = title.trim(),
+                weekday = weekday,
+                startMinute = startMinute,
+                endMinute = endMinute,
+                weekMask = weekMask,
+                category = category,
+                note = note
+            )
+        )
+    }
 }

@@ -56,12 +56,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ren.gongyu.data.AppContainer
+import com.ren.gongyu.data.db.PlanBlockEntity
 import com.ren.gongyu.data.db.SemesterEntity
 import com.ren.gongyu.domain.DateWeeks
 import com.ren.gongyu.domain.OverviewStats
 import com.ren.gongyu.domain.PlanCategory
 import com.ren.gongyu.domain.WeekBlockKind
 import com.ren.gongyu.domain.WeekLayoutRules
+import com.ren.gongyu.domain.WeekMask
 import com.ren.gongyu.domain.WeekPlan
 import com.ren.gongyu.domain.WeekPlanItem
 import com.ren.gongyu.domain.WeekTimedBlock
@@ -164,6 +166,8 @@ fun WeekScreen(
     }
     var selectedItem by remember { mutableStateOf<WeekPlanItem?>(null) }
     var showAdd by remember { mutableStateOf(false) }
+    var editingBlock by remember { mutableStateOf<PlanBlockEntity?>(null) }
+    var deletingItem by remember { mutableStateOf<WeekPlanItem?>(null) }
 
     // 本周完成：分母为本周到期待办与本周完成取大，避免完成历史待办时 X > Y。
     val weekDone = (0..6).sumOf { offset ->
@@ -380,33 +384,108 @@ fun WeekScreen(
                         if (item.fromOneOff) "单次日程" else "每周重复",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!item.fromOneOff) {
+                        Text(
+                            "可以编辑内容或整块删除；删块不影响已完成的待办和经验。",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedItem = null }) { Text("关闭") }
+                if (item.fromOneOff) {
+                    TextButton(onClick = { selectedItem = null }) { Text("关闭") }
+                } else {
+                    Row {
+                        TextButton(onClick = {
+                            selectedItem = null
+                            deletingItem = item
+                        }) {
+                            Text("删除", color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(onClick = {
+                            editingBlock = blocks.firstOrNull { it.id == item.sourceId }
+                            selectedItem = null
+                        }) { Text("编辑") }
+                    }
+                }
+            },
+            dismissButton = {
+                if (!item.fromOneOff) {
+                    TextButton(onClick = { selectedItem = null }) { Text("关闭") }
+                }
             }
         )
     }
 
-    if (showAdd) {
+    deletingItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deletingItem = null },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("删除计划块", fontWeight = FontWeight.Black) },
+            text = {
+                Text(
+                    "「${item.title}」会从这个学期的每周计划里移除。已经完成的待办不会回退，" +
+                        "经验也不会扣回。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingItem = null
+                    scope.launch { repo.deletePlanBlock(item.sourceId) }
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingItem = null }) { Text("取消") }
+            }
+        )
+    }
+
+    val editingTarget = editingBlock
+    if (showAdd || editingTarget != null) {
         AddPlanBlockDialog(
             semester = sem,
             initialWeek = week,
-            onDismiss = { showAdd = false },
+            initial = editingTarget,
+            onDismiss = {
+                showAdd = false
+                editingBlock = null
+            },
             onSave = { title, weekday, start, end, mask, category, note ->
                 scope.launch {
-                    repo.addPlanBlock(
-                        semesterId = sem.id,
-                        title = title,
-                        weekday = weekday,
-                        startMinute = start,
-                        endMinute = end,
-                        weekMask = mask,
-                        category = category,
-                        note = note
-                    )
+                    if (editingTarget == null) {
+                        repo.addPlanBlock(
+                            semesterId = sem.id,
+                            title = title,
+                            weekday = weekday,
+                            startMinute = start,
+                            endMinute = end,
+                            weekMask = mask,
+                            category = category,
+                            note = note
+                        )
+                    } else {
+                        repo.updatePlanBlock(
+                            id = editingTarget.id,
+                            title = title,
+                            weekday = weekday,
+                            startMinute = start,
+                            endMinute = end,
+                            weekMask = mask,
+                            category = category,
+                            note = note
+                        )
+                    }
                 }
                 showAdd = false
+                editingBlock = null
             }
         )
     }
@@ -728,23 +807,38 @@ private fun TodoBlockCard(
 private fun AddPlanBlockDialog(
     semester: SemesterEntity,
     initialWeek: Int,
+    initial: PlanBlockEntity? = null,
     onDismiss: () -> Unit,
     onSave: (title: String, weekday: Int, start: Int, end: Int, mask: Long, category: String?, note: String?) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var weekday by remember { mutableIntStateOf(3) }
-    var startText by remember { mutableStateOf("19:00") }
-    var endText by remember { mutableStateOf("21:00") }
-    var weeksText by remember { mutableStateOf("$initialWeek-${semester.totalWeeks}") }
-    var category by remember { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf("") }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title ?: "") }
+    var weekday by remember(initial?.id) { mutableIntStateOf(initial?.weekday ?: 3) }
+    var startText by remember(initial?.id) {
+        mutableStateOf(initial?.startMinute?.let { DateWeeks.formatMinute(it) } ?: "19:00")
+    }
+    var endText by remember(initial?.id) {
+        mutableStateOf(initial?.endMinute?.let { DateWeeks.formatMinute(it) } ?: "21:00")
+    }
+    var weeksText by remember(initial?.id) {
+        mutableStateOf(
+            initial?.let { maskToWeekText(it.weekMask, semester.totalWeeks) }
+                ?: "$initialWeek-${semester.totalWeeks}"
+        )
+    }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category) }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(ArenTokens.PanelRadius),
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("新建计划块", style = MaterialTheme.typography.titleMedium) },
+        title = {
+            Text(
+                if (initial == null) "新建计划块" else "编辑计划块",
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -899,6 +993,26 @@ private fun CategoryChip(
 }
 
 private fun LocalDate.plusDays(days: Int): LocalDate = plus(days, DateTimeUnit.DAY)
+
+/** 位图 → 周次表达式（连续周合并成区间，如 14-19）；编辑弹窗回填用。 */
+private fun maskToWeekText(mask: Long, totalWeeks: Int): String {
+    val weeks = WeekMask.weeks(mask, totalWeeks)
+    if (weeks.isEmpty()) return ""
+    val parts = mutableListOf<String>()
+    var start = weeks.first()
+    var prev = start
+    for (week in weeks.drop(1)) {
+        if (week == prev + 1) {
+            prev = week
+            continue
+        }
+        parts += if (start == prev) "$start" else "$start-$prev"
+        start = week
+        prev = week
+    }
+    parts += if (start == prev) "$start" else "$start-$prev"
+    return parts.joinToString(",")
+}
 
 private fun nowMinuteOfDay(): Int {
     val time = Clock.System.now()

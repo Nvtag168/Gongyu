@@ -5,11 +5,22 @@ package com.ren.gongyu.ui
  * 这里的 CURRENT_VERSION、RELEASES 顶部新条目（人话）。
  */
 object Changelog {
-    const val CURRENT_VERSION = "v2.2.0.0"
+    const val CURRENT_VERSION = "v2.3.0.0"
 
     data class Release(val version: String, val date: String, val notes: List<String>)
 
     val RELEASES: List<Release> = listOf(
+        Release(
+            version = "v2.3.0.0",
+            date = "2026-12-15",
+            notes = listOf(
+                "待办能改也能删了：长按一条待办，可以改标题、备注和截止日期（今天 / 明天 / 本周日 / 任意日期都能改），也能删除。",
+                "删除待办会先确认，删完 5 秒内可以点「撤销」原样找回。已经到手的经验不扣回，经验流水里只解除和这条待办的关联，不会留下悬空数据。",
+                "计划块也能改和删了：在周视图点开任意计划块，弹窗下方多了「编辑」和「删除」。删计划块只是不再出现在每周计划里，已完成的待办和经验都不受影响。",
+                "设置里新增「载入示例数据」：生成一套带「示例 ·」前缀的学期、待办、计划块和单次日程；没有示例时会新建「示例学期」并切过去，方便先看看效果。",
+                "「清除示例数据」现在真的有东西可删了：只删 id 以 seed- 开头的示例记录，你自己的记录一条都不动；清除后自动切回你原来的学期。"
+            )
+        ),
         Release(
             version = "v2.2.0.0",
             date = "2026-12-15",

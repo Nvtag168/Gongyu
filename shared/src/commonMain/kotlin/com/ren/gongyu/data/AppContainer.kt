@@ -12,6 +12,7 @@ class AppContainer(
 ) {
     val scheduleRepository = ScheduleRepository(database)
     val todoRepository = TodoRepository(database)
+    val sampleDataService = SampleDataService(database)
     val todoImportService = TodoImportService(database)
     val plannedTimeBackfillService = PlannedTimeBackfillService(database)
     val backupService = BackupService(BackupRepository(database), settingsRepository)

@@ -7,7 +7,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 
-/** 周视图 / 今日页展示用的计划项。 */
+/** 周视图 / 今日页展示用的计划项。sourceId 指回 plan_blocks / one_offs 的主键，便于回写。 */
 data class WeekPlanItem(
     val title: String,
     val weekday: Int,
@@ -16,7 +16,8 @@ data class WeekPlanItem(
     val endMinute: Int,
     val category: String?,
     val note: String?,
-    val fromOneOff: Boolean
+    val fromOneOff: Boolean,
+    val sourceId: String = ""
 )
 
 object WeekPlan {
@@ -42,7 +43,8 @@ object WeekPlan {
                 endMinute = block.endMinute,
                 category = block.category,
                 note = block.note,
-                fromOneOff = false
+                fromOneOff = false,
+                sourceId = block.id
             )
         }
         val fromOneOffs = oneOffs.mapNotNull { oneOff ->
@@ -60,7 +62,8 @@ object WeekPlan {
                 endMinute = oneOff.endMinute,
                 category = oneOff.category,
                 note = oneOff.note,
-                fromOneOff = true
+                fromOneOff = true,
+                sourceId = oneOff.id
             )
         }
         return (fromBlocks + fromOneOffs).sortedWith(

@@ -314,6 +314,19 @@ fun SettingsScreen(
             Hairline()
             SettingLinkRow("恢复数据（从备份 JSON）", null, onOpenRestore)
             Hairline()
+            SettingLinkRow("载入示例数据", null) {
+                scope.launch {
+                    try {
+                        val result = container.sampleDataService.load(today)
+                        message = "已载入示例：${result.todos} 条待办、${result.planBlocks} 个计划块、" +
+                            "${result.oneOffs} 条单次日程。周视图已切到「${result.semesterName}」，" +
+                            "清除示例后会切回你原来的学期。"
+                    } catch (e: Exception) {
+                        message = "载入示例失败：${e.message ?: "未知错误"}"
+                    }
+                }
+            }
+            Hairline()
             SettingLinkRow("清除示例数据", null) { confirmClearSeed = true }
         }
         message?.let {
@@ -405,13 +418,26 @@ fun SettingsScreen(
             shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("清除示例数据", fontWeight = FontWeight.Black) },
-            text = { Text("只删示例待办（seed- 开头），你自己的数据不动。") },
+            text = {
+                Text(
+                    "只删 id 以 seed- 开头的示例待办、计划块和单次日程；示例学期里没有你" +
+                        "自己的安排时，学期也一起删掉。你自己的记录一条不动。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearSeed = false
                     scope.launch {
-                        val removed = container.todoRepository.clearSeedTodos()
-                        message = if (removed > 0) "已清除 $removed 条示例待办" else "没有示例数据"
+                        val result = container.sampleDataService.clear()
+                        message = if (result.total > 0) {
+                            "已清除示例：${result.todos} 条待办、${result.planBlocks} 个计划块、" +
+                                "${result.oneOffs} 条单次日程" +
+                                if (result.semesters > 0) "，示例学期已删除" else ""
+                        } else {
+                            "没有示例数据"
+                        }
                     }
                 }) { Text("清除") }
             },

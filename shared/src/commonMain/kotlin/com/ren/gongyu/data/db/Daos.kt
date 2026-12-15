@@ -15,6 +15,9 @@ interface SemesterDao {
     @Query("SELECT * FROM semesters WHERE isActive = 1 LIMIT 1")
     suspend fun getActive(): SemesterEntity?
 
+    @Query("SELECT * FROM semesters")
+    suspend fun getAll(): List<SemesterEntity>
+
     @Query("SELECT * FROM semesters WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): SemesterEntity?
 
@@ -26,6 +29,13 @@ interface SemesterDao {
 
     @Query("UPDATE semesters SET isActive = 0")
     suspend fun clearActive()
+
+    @Query("DELETE FROM semesters WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    /** 清示例数据：只删 seed- 前缀的学期（计划块/单次日程随外键级联）。 */
+    @Query("DELETE FROM semesters WHERE id LIKE 'seed-%'")
+    suspend fun deleteSeed(): Int
 }
 
 @Dao
@@ -45,8 +55,18 @@ interface PlanBlockDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(blocks: List<PlanBlockEntity>)
 
+    @Update
+    suspend fun update(block: PlanBlockEntity)
+
+    @Query("SELECT * FROM plan_blocks WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): PlanBlockEntity?
+
     @Query("DELETE FROM plan_blocks WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    /** 清示例数据：只删 seed- 前缀的计划块。 */
+    @Query("DELETE FROM plan_blocks WHERE id LIKE 'seed-%'")
+    suspend fun deleteSeed(): Int
 }
 
 @Dao
@@ -65,6 +85,13 @@ interface OneOffDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(oneOffs: List<OneOffEntity>)
+
+    @Query("DELETE FROM one_offs WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    /** 清示例数据：只删 seed- 前缀的单次日程。 */
+    @Query("DELETE FROM one_offs WHERE id LIKE 'seed-%'")
+    suspend fun deleteSeed(): Int
 }
 
 @Dao
@@ -96,6 +123,9 @@ interface TodoDao {
     @Update
     suspend fun update(todo: TodoEntity)
 
+    @Query("DELETE FROM todos WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     /** 清示例数据：只删 seed- 前缀的待办。 */
     @Query("DELETE FROM todos WHERE id LIKE 'seed-%'")
     suspend fun deleteSeed(): Int
@@ -117,4 +147,11 @@ interface XpLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(logs: List<XpLogEntity>)
+
+    /**
+     * 删待办时解除流水关联：总经验不变（不扣回已到手的经验），
+     * 只把指向已删待办的 todoId 置空，避免悬空引用。
+     */
+    @Query("UPDATE xp_logs SET todoId = NULL WHERE todoId = :todoId")
+    suspend fun detachTodo(todoId: String): Int
 }

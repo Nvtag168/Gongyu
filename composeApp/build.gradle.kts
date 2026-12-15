@@ -48,8 +48,8 @@ android {
         applicationId = "com.ren.gongyu"
         minSdk = 26
         targetSdk = 36
-        versionCode = 220
-        versionName = "v2.2.0.0"
+        versionCode = 230
+        versionName = "v2.3.0.0"
     }
 
     buildTypes {
