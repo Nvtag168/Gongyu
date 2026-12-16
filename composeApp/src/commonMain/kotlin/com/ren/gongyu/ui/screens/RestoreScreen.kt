@@ -43,8 +43,8 @@ import com.ren.gongyu.ui.rememberCsvFilePicker
 import kotlinx.coroutines.launch
 
 /**
- * 恢复数据：选 JSON 文件或粘贴文本 → 数量预览 → 确认后单事务写入。
- * 冲突规则只有「同 id 覆盖」，界面上原样写清楚。
+ * 恢复数据：选 JSON 文件或粘贴文本 → 数量预览 → 确认后先写数据库，再写设置。
+ * 已结算的经验不会因恢复旧待办而重复发放。
  */
 @Composable
 fun RestoreScreen(
@@ -165,7 +165,7 @@ fun RestoreScreen(
                     RuleLine("按 id 覆盖：同一条记录（同一个 id）整条替换成备份里的内容；备份里没有的 id 直接新增。")
                     RuleLine("备份里没有的旧记录不删，继续留在库里。")
                     RuleLine("备份里的学期会成为当前学期；原来的学期记录保留但不再启用。")
-                    RuleLine("全部写在一个事务里，任何一步失败整批回滚，库保持原样。")
+                    RuleLine("日程、待办和经验一起写入，设置在数据库提交后单独恢复。")
                 }
             }
 
@@ -227,7 +227,7 @@ fun RestoreScreen(
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        "同 id 的记录会被整条覆盖，备份里没有的旧记录不动。写入失败会整批回滚。",
+                        "同 ID 覆盖，保留已结算经验和其他本机记录。设置单独恢复。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -242,7 +242,7 @@ fun RestoreScreen(
                         try {
                             result = container.backupService.restore(ready.file)
                         } catch (e: Exception) {
-                            error = "恢复失败，已整批回滚：${e.message ?: "未知错误"}"
+                            error = "数据库恢复失败：${e.message ?: "未知错误"}"
                         } finally {
                             busy = false
                         }
@@ -260,7 +260,7 @@ fun RestoreScreen(
             onDismissRequest = { },
             shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("恢复完成", fontWeight = FontWeight.Black) },
+            title = { Text(if (r.settingsFailed) "数据库已恢复，设置写入失败" else "恢复完成", fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     countLine("学期", r.semester)?.let { Text(it) }
@@ -268,12 +268,26 @@ fun RestoreScreen(
                     countLine("计划块", r.planBlocks)?.let { Text(it) }
                     countLine("单次日程", r.oneOffs)?.let { Text(it) }
                     countLine("经验流水", r.xpLogs)?.let { Text(it) }
-                    Text(if (r.settingsApplied) "设置项：已覆盖" else "设置项：备份里没有，保持原样")
-                    if (r.skipped > 0) Text("跳过 ${r.skipped} 条（标题为空或日期不合法）")
+                    Text(if (r.settingsFailed) "请检查存储空间后重新恢复设置" else if (r.settingsApplied) "设置项：已覆盖" else "设置项：备份里没有，保持原样")
+                    if (r.skipped > 0) Text("跳过 ${r.skipped} 条（无效记录、缺少学期或重复奖励）")
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onDone() }) { Text("完成") }
+                TextButton(enabled = !busy, onClick = { onDone() }) { Text("完成") }
+            },
+            dismissButton = {
+                if (r.settingsFailed && success != null) {
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                result = container.backupService.restoreSettings(success.file, r)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }) { Text(if (busy) "重试中…" else "仅重试设置") }
+                }
             }
         )
     }

@@ -124,6 +124,7 @@ data class BackupRestoreResult(
     val oneOffs: BackupApplyCount = BackupApplyCount(),
     val xpLogs: BackupApplyCount = BackupApplyCount(),
     val settingsApplied: Boolean = false,
+    val settingsFailed: Boolean = false,
     /** 因为缺少学期归属 / 标题为空而没写进去的条数。 */
     val skipped: Int = 0
 )

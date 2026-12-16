@@ -116,13 +116,13 @@ class DatabaseJvmTest {
     }
 
     @Test
-    fun importsReal117RowsIdempotently() = runBlocking {
+    fun imports117RowsIdempotently() = runBlocking {
         val sample = listOf(
             File("../samples/阿仁的待办清单.csv"),
             File("samples/阿仁的待办清单.csv"),
             File("../../samples/阿仁的待办清单.csv")
-        ).firstOrNull { it.exists() } ?: error("找不到真实 117 行待办 CSV")
-        val csv = CsvParser.parse(sample.readText(Charsets.UTF_8).removePrefix("\uFEFF"))
+        ).firstOrNull { it.exists() }
+        val csv = CsvParser.parse((sample?.readText(Charsets.UTF_8) ?: com.ren.gongyu.import.sampleTodos()).removePrefix("\uFEFF"))
         val rows = TodoCsvParser.buildRows(csv, defaultEstimateMinutes = 30)
         assertEquals(117, rows.size)
         assertEquals(null, rows.firstOrNull { it.error != null }?.error)

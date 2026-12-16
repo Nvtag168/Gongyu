@@ -104,8 +104,23 @@ class BackupRepository(private val db: ArenDatabase) {
         val now = Clock.System.now().toEpochMilliseconds()
         var skipped = 0
 
-        val existingTodoIds = todoDao.getAll().map { it.id }.toSet()
-        val existingXpIds = xpLogDao.getAll().map { it.id }.toSet()
+        val localTodos = todoDao.getAll()
+        val localLogs = xpLogDao.getAll()
+        val existingTodoIds = localTodos.map { it.id }.toSet()
+        val existingXpIds = localLogs.map { it.id }.toSet()
+        val awarded = localTodos.filter { it.xpAwarded != 0 }.map { it.id }.toMutableSet()
+        val rewards = localLogs.filter { it.reason == "TODO_COMPLETE" }
+            .associateBy({ it.todoId }, { it.id }).toMutableMap()
+        awarded.addAll(rewards.keys.filterNotNull())
+        val incomingLogs = backup.xpLogs.filter { log ->
+            val todoId = log.todoId
+            if (todoId.isNullOrBlank() || log.reason != "TODO_COMPLETE") return@filter true
+            awarded.add(todoId)
+            val previous = rewards[todoId]
+            if (previous != null) return@filter previous == log.id && log.id.isNotBlank()
+            rewards[todoId] = log.id
+            true
+        }
         val existingBlockIds = planBlockDao.getAll().map { it.id }.toSet()
         val existingOneOffIds = oneOffDao.getAll().map { it.id }.toSet()
 
@@ -121,16 +136,15 @@ class BackupRepository(private val db: ArenDatabase) {
             val id = incomingSemester.id.ifBlank { randomId() }
             val existed = semesterDao.getById(id) != null
             semesterDao.clearActive()
-            semesterDao.insert(
-                SemesterEntity(
-                    id = id,
-                    name = incomingSemester.name.trim().ifBlank { "恢复的学期" },
-                    startMonday = DateWeeks.isoDate(DateWeeks.alignToMonday(start)),
-                    totalWeeks = incomingSemester.totalWeeks.coerceIn(1, 60),
-                    isActive = 1,
-                    createdAt = incomingSemester.createdAt.takeIf { it > 0 } ?: now
-                )
+            val semester = SemesterEntity(
+                id = id,
+                name = incomingSemester.name.trim().ifBlank { "恢复的学期" },
+                startMonday = DateWeeks.isoDate(DateWeeks.alignToMonday(start)),
+                totalWeeks = incomingSemester.totalWeeks.coerceIn(1, 60),
+                isActive = 1,
+                createdAt = incomingSemester.createdAt.takeIf { it > 0 } ?: now
             )
+            if (existed) semesterDao.update(semester) else semesterDao.insert(semester)
             semesterCount = if (existed) {
                 BackupApplyCount(overwritten = 1)
             } else {
@@ -198,13 +212,13 @@ class BackupRepository(private val db: ArenDatabase) {
                 priority = todo.priority.coerceIn(0, 2),
                 estimatedMinutes = todo.estimatedMinutes.coerceAtLeast(1),
                 status = status,
-                xpAwarded = if (todo.xpAwarded != 0) 1 else 0,
+                xpAwarded = if (todo.xpAwarded != 0 || todo.id in awarded) 1 else 0,
                 completedAt = todo.completedAt,
                 createdAt = todo.createdAt.takeIf { it > 0 } ?: now
             )
         }
 
-        val xpEntities = backup.xpLogs.map { log ->
+        val xpEntities = incomingLogs.map { log ->
             XpLogEntity(
                 id = log.id.ifBlank { randomId() },
                 createdAt = log.createdAt.takeIf { it > 0 } ?: now,
@@ -226,7 +240,7 @@ class BackupRepository(private val db: ArenDatabase) {
             planBlocks = applyCount(blockEntities.map { it.id }, existingBlockIds),
             oneOffs = applyCount(oneOffEntities.map { it.id }, existingOneOffIds),
             xpLogs = applyCount(xpEntities.map { it.id }, existingXpIds),
-            skipped = skipped
+            skipped = skipped + (backup.xpLogs.size - incomingLogs.size)
         )
     }
 

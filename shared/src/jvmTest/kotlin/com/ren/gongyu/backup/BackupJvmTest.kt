@@ -24,6 +24,21 @@ class BackupJvmTest {
         .build()
 
     @Test
+    fun olderSnapshotPreservesNewSchedules() = runBlocking {
+        val db = newDb()
+        try {
+            db.semesterDao().insert(SemesterEntity("s", "秋", "2026-09-07", 20, 1, 1L))
+            val repo = BackupRepository(db)
+            val old = repo.snapshot()
+            db.planBlockDao().insert(PlanBlockEntity("b", "s", "课", 1, 480, 600, 1L, "学习", "", 1L))
+            db.oneOffDao().insert(OneOffEntity("o", "s", "会", "2026-12-20", 600, 720, "其他", null, 2L))
+            repeat(2) { repo.restore(old) }
+            assertEquals(1, repo.snapshot().planBlocks.size)
+            assertEquals(1, repo.snapshot().oneOffs.size)
+        } finally { db.close() }
+    }
+
+    @Test
     fun exportRestoreKeepsCompletedAndPlannedFields() = runBlocking {
         val source = newDb()
         val target = newDb()
@@ -78,6 +93,12 @@ class BackupJvmTest {
             assertEquals(600, todo.plannedEndMinute)
             assertEquals("DONE", todo.status)
             assertEquals(12, target.xpLogDao().total(), "总经验要跟着恢复")
+
+            val older = file.copy(todos = file.todos.map { it.copy(xpAwarded = 0, status = "OPEN") }, xpLogs = emptyList())
+            BackupRepository(target).restore(older)
+            assertEquals(1, target.todoDao().getById("todo-1")?.xpAwarded)
+            BackupRepository(target).restore(file.copy(xpLogs = file.xpLogs.map { it.copy(id = "different") }))
+            assertEquals(12, target.xpLogDao().total())
 
             val semester = target.semesterDao().getActive()
             assertNotNull(semester)

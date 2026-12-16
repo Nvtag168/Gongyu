@@ -8,3 +8,23 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# 本地签名、构建产物和临时文件
+*.keystore
+*.jks
+*.p12
+*.pass
+*.local.properties
+*signing*.properties
+key.properties
+keystore.properties
+.env*
+*.apk
+*.aab
+*.bak*
+*.bundle
+*.tmp
+/release/
+/shots/
+/samples/*.csv
+/HANDOFF.md

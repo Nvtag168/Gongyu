@@ -43,22 +43,17 @@ android {
     namespace = "com.ren.gongyu"
     compileSdk = 36
 
-
     defaultConfig {
         applicationId = "com.ren.gongyu"
         minSdk = 26
         targetSdk = 36
-        versionCode = 232
-        versionName = "v2.3.1.1"
+        versionCode = 233
+        versionName = "v2.3.2.0"
     }
 
     buildTypes {
-        debug {
-
-        }
         release {
             isMinifyEnabled = false
-
         }
     }
 

@@ -5,11 +5,15 @@ package com.ren.gongyu.ui
  * 这里的 CURRENT_VERSION、RELEASES 顶部新条目（人话）。
  */
 object Changelog {
-    const val CURRENT_VERSION = "v2.3.1.1"
+    const val CURRENT_VERSION = "v2.3.2.0"
 
     data class Release(val version: String, val date: String, val notes: List<String>)
 
     val RELEASES: List<Release> = listOf(
+        Release("v2.3.2.0", "2026-12-16", listOf(
+            "恢复旧备份保留新增日程和已结算经验。设置写入失败可单独重试。",
+            "本版启用独立发布签名。后续更新请使用相同签名的安装包。"
+        )),
         Release(
             version = "v2.3.1.1",
             date = "2026-12-15",

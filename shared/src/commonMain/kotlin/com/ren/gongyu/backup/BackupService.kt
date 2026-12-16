@@ -22,10 +22,18 @@ class BackupService(
 
     suspend fun restore(backup: BackupFile): BackupRestoreResult {
         val result = repository.restore(backup)
-        val incoming = backup.settings
-        if (incoming != null) {
+        return restoreSettings(backup, result)
+    }
+
+    suspend fun restoreSettings(backup: BackupFile, result: BackupRestoreResult): BackupRestoreResult {
+        val incoming = backup.settings ?: return result
+        return try {
             settingsRepository.update { incoming }
+            result.copy(settingsApplied = true, settingsFailed = false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            result.copy(settingsFailed = true)
         }
-        return result.copy(settingsApplied = incoming != null)
     }
 }
