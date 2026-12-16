@@ -1,8 +1,12 @@
-# 攻玉
+# 攻玉 · 学习
+
+> 把一周摊开，看看时间留给了什么。
+
+把每周固定的课排进时间轴，再填入临时待办。读完一章，回到读书页看进度和读书时长。
+
+Android 界面使用 Compose，数据和业务逻辑位于 Kotlin Multiplatform 的 shared 模块。
 
 v2.3.2.0 · versionCode 233 · `com.ren.gongyu` · Android 8.0 及以上
-
-攻玉将周计划、待办、读书记录和经验统计放在一起。Android 界面使用 Compose，数据和业务逻辑位于 Kotlin Multiplatform 的 shared 模块。
 
 ## 日常使用
 
@@ -32,3 +36,7 @@ v2.3.2.0 · versionCode 233 · `com.ren.gongyu` · Android 8.0 及以上
 Windows 可用 `./gradlew.bat`。Debug 使用开发机调试签名。Release 默认生成未签名 APK。Windows 发布脚本 `./build.ps1` 使用 Build Tools 36.0.0，需配置 ANDROID_HOME 和指向仓库外目录的 ANDROID_SIGNING_DIR。脚本读取 `gongyu.p12`（别名 release）和 `gongyu.pass`，签名、验签后将 APK 和 SHA-256 校验值写入 release 目录。
 
 本版起使用独立发布签名，无法直接覆盖旧签名版。卸载会清除本地数据。后续更新请使用同一发布签名。
+
+---
+
+灰风停的 Android 工具箱　[白驹](https://github.com/Nvtag168/Baiju) · [砚台](https://github.com/Nvtag168/Yantai) · **攻玉** · [起居](https://github.com/Nvtag168/Qiju) · [度衡](https://github.com/Nvtag168/Duheng)
